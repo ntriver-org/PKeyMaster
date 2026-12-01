@@ -732,3 +732,24 @@ function Invoke-PassThruScript([string]$ScriptPath, [hashtable]$Params = @{}) {
 }
 
 # ===============================================================================================================================
+# Installation ID (IID) Mod-7 Verification
+# ===============================================================================================================================
+
+function Test-IidMod7([string]$IID) {
+    if (-not $IID -or $IID -notmatch '^([0-9]{50}|[0-9]{54}|[0-9]{63})$' -or $IID -match '^0+$') { return $false }
+
+    $len = $IID.Length
+    $blockSize = if ($len -eq 63) { 7 } else { 6 }
+    for ($start = 0; $start -lt $len; $start += $blockSize) {
+        $end = [Math]::Min($start + $blockSize, $len)
+        $sum = 0
+        for ($i = 0; $i -lt ($end - $start - 1); $i++) {
+            $d = [int]$IID[$start + $i] - 48
+            $sum += if ($i -band 1) { $d * 2 } else { $d }
+        }
+        if (($sum % 7) -ne ([int]$IID[$end - 1] - 48)) { return $false }
+    }
+    return $true
+}
+
+# ===============================================================================================================================

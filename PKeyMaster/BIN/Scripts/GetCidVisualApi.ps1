@@ -243,6 +243,10 @@ function Invoke-VisualApiRequest($cleanIid) {
         $out.ErrorMessage = "Invalid IID length ($($cleanIid.Length)). Must be 50, 54, or 63 digits."
         return $out
     }
+    if (-not (Test-IidMod7 $cleanIid)) {
+        $out.ErrorMessage = "Invalid IID checksum (Mod-7 verification failed)."
+        return $out
+    }
 
     $url = "https://visualsupport.microsoft.com/api/productActivation/validateIID"
     $numDigits = [int]($cleanIid.Length / 9)

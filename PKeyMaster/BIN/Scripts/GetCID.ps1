@@ -146,11 +146,12 @@ function Add-IidToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$CsvPa
 # ===============================================================================================================================
 
 function Get-IidFromText([string]$Text) {
-    # Extract unique 50/54/63-digit IIDs from text.
+    # Extract unique 50/54/63-digit IIDs from text that pass Mod-7 verification.
     $clean = $Text -replace '-', ''
     [regex]::Matches($clean, '\b\d{50}\b|\b\d{54}\b|\b\d{63}\b') |
     ForEach-Object { $_.Value } |
-    Select-Object -Unique
+    Select-Object -Unique |
+    Where-Object { Test-IidMod7 $_ }
 }
 
 # ===============================================================================================================================
@@ -259,6 +260,11 @@ elseif ($InstallationId) {
 
     if ($clean.Length -ne 50 -and $clean.Length -ne 54 -and $clean.Length -ne 63) {
         Write-Color "Invalid Installation ID length ($($clean.Length)). Must be 50, 54, or 63 digits." "BgRed"
+        return
+    }
+
+    if (-not (Test-IidMod7 $clean)) {
+        Write-Color "Invalid Installation ID checksum (Mod-7 verification failed)." "BgRed"
         return
     }
 

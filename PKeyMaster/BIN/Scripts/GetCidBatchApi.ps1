@@ -168,6 +168,10 @@ function Invoke-BatchActivationRequest($InstallationId, $AdvancedPid) {
         $out.ErrorMessage = "Invalid IID length ($($cleanIID.Length)). Must be 54 or 63 digits."
         return $out
     }
+    if (-not (Test-IidMod7 $cleanIID)) {
+        $out.ErrorMessage = "Invalid IID checksum (Mod-7 verification failed)."
+        return $out
+    }
 
     $requestInner = @"
 <ActivationRequest xmlns="http://www.microsoft.com/DRM/SL/BatchActivationRequest/1.0">
