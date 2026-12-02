@@ -541,7 +541,10 @@ if (Test-Path `$kc) {
                             else {
                                 $_.Exception.Message
                             }
-                            & $appendOutput @($message)
+                            if ($message -like '*pipeline is already running*') {
+                                $message = 'Another operation is already running. Please wait for it to finish.'
+                            }
+                            & $appendOutput @("[c:White:DarkRed]$message")
                         }
                     }
                     finally {

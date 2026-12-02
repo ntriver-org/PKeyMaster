@@ -136,23 +136,27 @@ function Find-KeysInFile {
 
             # By reading as ASCII and removing null characters, we can scan UTF-8, Unicode, and BigEndianUnicode in a single pass
             $text = [System.Text.Encoding]::ASCII.GetString($buffer, 0, $totalBytes).Replace("`0", "")
+            # Treat chunks with only printable ASCII / whitespace (after null stripping) as text; non-text requires strict dashed 5x5 keys
+            $isText = $text -match '^[\r\n\t\x20-\x7E]+$'
             foreach ($m in [regex]::Matches($text.ToUpper(), $Pattern)) {
                 if ($hadCarry -and $m.Index -eq 0) { continue }
                 if ($hasMore -and ($m.Index + $m.Length) -eq $text.Length) { continue }
 
                 $val = $m.Value
                 $raw5x5 = $val -replace '[^A-Z0-9]', ''
-                $is5x5 = $raw5x5 -match '^[A-Z0-9]{25}$'
+                $is5x5 = ($raw5x5.Length -eq 25)
                 if ($is5x5) {
+                    if (-not $isText -and $val -notmatch '^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$') { continue }
                     $val = $raw5x5 -replace '(.{5})(?=.)', '$1-'
                 }
                 if (-not $seen.ContainsKey($val)) {
                     $seen[$val] = $true
-                    # Minimum 3 distinct characters rule applies only to 5x5 keys to filter out binary dummy/padding sequences
+                    # Minimum distinct characters rule applies only to 5x5 keys (5 if 'N' is present, else 10) to filter out binary dummy/padding sequences
                     if ($is5x5) {
                         $hash = @{}
                         foreach ($c in $raw5x5.ToCharArray()) { $hash[$c] = $true }
-                        if ($hash.Count -ge 3) { $keys += $val }
+                        $minUnique = if ($raw5x5.Contains('N')) { 5 } else { 10 }
+                        if ($hash.Count -ge $minUnique) { $keys += $val }
                     }
                     else {
                         $keys += $val
