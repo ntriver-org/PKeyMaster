@@ -85,7 +85,8 @@ function Show-PKeyMasterGui {
     }
     $browsePlaceholder = 'Click to browse...'
     $Script:CreatedBatchFiles = New-Object 'System.Collections.Generic.List[string]'
-    $Script:TaskRunspace = $null
+    $Script:TaskRunspaces = @{}
+    $Script:ActiveBatchCount = 0
     $Script:WarmupPipeline = $null
     $Script:WarmupAsyncResult = $null
 
@@ -270,7 +271,9 @@ function Show-PKeyMasterGui {
     # ===============================================================================================================================
 
     function Get-TaskRunspace {
-        if ($Script:WarmupPipeline -and $Script:WarmupAsyncResult) {
+        param([object]$ScopeKey = $keyCheckerOutputBox)
+
+        if ([object]::ReferenceEquals($ScopeKey, $keyCheckerOutputBox) -and $Script:WarmupPipeline -and $Script:WarmupAsyncResult) {
             if (-not $Script:WarmupAsyncResult.IsCompleted) {
                 if (-not $Script:WarmupAsyncResult.AsyncWaitHandle.WaitOne(3000)) {
                     try { $Script:WarmupPipeline.Stop() } catch { }
@@ -282,22 +285,24 @@ function Show-PKeyMasterGui {
             $Script:WarmupAsyncResult = $null
         }
 
-        if ($null -eq $Script:TaskRunspace -or $Script:TaskRunspace.RunspaceStateInfo.State -ne [System.Management.Automation.Runspaces.RunspaceState]::Opened) {
-            if ($Script:TaskRunspace) {
-                try { $Script:TaskRunspace.Dispose() } catch { }
+        $rs = $Script:TaskRunspaces[$ScopeKey]
+        if ($null -eq $rs -or $rs.RunspaceStateInfo.State -ne [System.Management.Automation.Runspaces.RunspaceState]::Opened) {
+            if ($rs) {
+                try { $rs.Dispose() } catch { }
             }
-            $Script:TaskRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
-            $Script:TaskRunspace.Open()
-            $Script:TaskRunspace.SessionStateProxy.SetVariable('IsGuiRunspace', $true)
+            $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+            $rs.Open()
+            $rs.SessionStateProxy.SetVariable('IsGuiRunspace', $true)
+            $Script:TaskRunspaces[$ScopeKey] = $rs
         }
-        return $Script:TaskRunspace
+        return $rs
     }
 
     function Start-WarmupTask {
-        if ($Script:WarmupPipeline -or $Script:TaskRunspace) { return }
+        if ($Script:WarmupPipeline -or $Script:TaskRunspaces.ContainsKey($keyCheckerOutputBox)) { return }
 
         $Script:WarmupPipeline = [PowerShell]::Create()
-        $Script:WarmupPipeline.Runspace = Get-TaskRunspace
+        $Script:WarmupPipeline.Runspace = Get-TaskRunspace $keyCheckerOutputBox
 
         $initScript = @"
 # Warm up KeyChecker to pre-compile scriptblocks and preload modules, PidGenX DLL, and caches into the runspace
@@ -367,7 +372,7 @@ if (Test-Path `$kc) {
             $OutputBox.Clear()
         }
 
-        $taskRunspace = Get-TaskRunspace
+        $taskRunspace = Get-TaskRunspace $(if ($OutputBox) { $OutputBox } else { 'Default' })
         $powerShellPipeline = [PowerShell]::Create()
         $powerShellPipeline.Runspace = $taskRunspace
         $textQueue = [System.Collections.Queue]::Synchronized((New-Object System.Collections.Queue))
@@ -423,8 +428,11 @@ if (Test-Path `$kc) {
             }.GetNewClosure()
         }
         if ($isBatchTask) {
-            # Prevent computer from sleeping during batch operations
-            & $sleepPrevention $true
+            # Prevent computer from sleeping while any batch operation is active
+            $Script:ActiveBatchCount++
+            if ($Script:ActiveBatchCount -eq 1) {
+                & $sleepPrevention $true
+            }
         }
         $errorIndex = 0
         $taskSucceeded = $false
@@ -549,8 +557,11 @@ if (Test-Path `$kc) {
                     }
                     finally {
                         if ($isBatchTask) {
-                            # Restore default computer sleep behavior
-                            & $sleepPrevention $false
+                            $Script:ActiveBatchCount = [Math]::Max(0, $Script:ActiveBatchCount - 1)
+                            if ($Script:ActiveBatchCount -eq 0) {
+                                # Restore default computer sleep behavior
+                                & $sleepPrevention $false
+                            }
                         }
 
                         $powerShellPipeline.Dispose()
@@ -2487,14 +2498,16 @@ if (Test-Path `$kc) {
             try { $Script:WarmupPipeline.Dispose() } catch { }
             $Script:WarmupPipeline = $null
         }
-        if ($Script:TaskRunspace) {
-            try {
-                $Script:TaskRunspace.Close()
-                $Script:TaskRunspace.Dispose()
+        foreach ($rs in @($Script:TaskRunspaces.Values)) {
+            if ($rs) {
+                try {
+                    $rs.Close()
+                    $rs.Dispose()
+                }
+                catch { }
             }
-            catch { }
-            $Script:TaskRunspace = $null
         }
+        $Script:TaskRunspaces.Clear()
         foreach ($tempFile in $Script:CreatedBatchFiles) {
             if ($tempFile -and (Test-Path -LiteralPath $tempFile)) {
                 try { [System.IO.File]::Delete($tempFile) } catch { }
