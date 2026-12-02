@@ -1975,7 +1975,7 @@ if (Test-Path `$kc) {
         })
     $keyTextBox.Add_TextChanged({
             Invoke-UiAction {
-                Invoke-BatchTextInputChange -InputTextBox $keyTextBox -FileTextBox $keyFileTextBox -LogsCheckBox $keyLogsCheckBox -SingleItemMaxLength 35
+                Invoke-BatchTextInputChange -InputTextBox $keyTextBox -FileTextBox $keyFileTextBox -LogsCheckBox $keyLogsCheckBox -SingleItemMaxLength 49
             }
         })
     $profileComboBox.Add_SelectionChangeCommitted({
@@ -2023,7 +2023,7 @@ if (Test-Path `$kc) {
             Invoke-UiAction {
                 $arguments = @{}
 
-                if (-not (Resolve-BatchOrSingleInput -InputTextBox $keyTextBox -FileTextBox $keyFileTextBox -LogsCheckBox $keyLogsCheckBox -SingleItemMaxLength 35 -FileArgumentKey 'KeyFile' -SingleArgumentKey 'ProductKey' -Arguments $arguments)) {
+                if (-not (Resolve-BatchOrSingleInput -InputTextBox $keyTextBox -FileTextBox $keyFileTextBox -LogsCheckBox $keyLogsCheckBox -SingleItemMaxLength 49 -FileArgumentKey 'KeyFile' -SingleArgumentKey 'ProductKey' -Arguments $arguments)) {
                     return
                 }
 
@@ -2087,7 +2087,7 @@ if (Test-Path `$kc) {
         })
     $installationIdTextBox.Add_TextChanged({
             Invoke-UiAction {
-                Invoke-BatchTextInputChange -InputTextBox $installationIdTextBox -FileTextBox $installationIdFileTextBox -LogsCheckBox $manualCidLogsCheckBox -SingleItemMaxLength 70
+                Invoke-BatchTextInputChange -InputTextBox $installationIdTextBox -FileTextBox $installationIdFileTextBox -LogsCheckBox $manualCidLogsCheckBox -SingleItemMaxLength 99
             }
         })
     $installedProductsComboBox.Add_SelectedIndexChanged({
@@ -2111,7 +2111,7 @@ if (Test-Path `$kc) {
                 }
 
                 $arguments = @{}
-                if (-not (Resolve-BatchOrSingleInput -InputTextBox $installationIdTextBox -FileTextBox $installationIdFileTextBox -LogsCheckBox $manualCidLogsCheckBox -SingleItemMaxLength 70 -FileArgumentKey 'IidFile' -SingleArgumentKey 'InstallationId' -Arguments $arguments)) {
+                if (-not (Resolve-BatchOrSingleInput -InputTextBox $installationIdTextBox -FileTextBox $installationIdFileTextBox -LogsCheckBox $manualCidLogsCheckBox -SingleItemMaxLength 99 -FileArgumentKey 'IidFile' -SingleArgumentKey 'InstallationId' -Arguments $arguments)) {
                     return
                 }
                 if ($manualCidLogsCheckBox.Checked) {
