@@ -64,7 +64,7 @@ $lineSeparator = "______________________________________________________________
 
 # 5x5 key regex (case-insensitive, includes N for PKey2009, Z for redeem keys)
 $KeyChars = 'BCDFGHJKMPQRTVWXY2346789N'
-$KEY_PATTERN = "(?i)([$KeyChars]{5}-){4}[$KeyChars]{4}[${KeyChars}Z]"
+$KEY_PATTERN = "(?i)([$KeyChars]{5}[^A-Z0-9\r\n]{1,8}){4}[$KeyChars]{4}[${KeyChars}Z]|(?<![A-Z0-9])[$KeyChars]{24}[${KeyChars}Z](?![A-Z0-9])"
 
 function Invoke-FileKeyScan {
     # Scan a file for keys, print them, and optionally save them.

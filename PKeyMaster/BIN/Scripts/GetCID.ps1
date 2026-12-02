@@ -146,12 +146,20 @@ function Add-IidToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$CsvPa
 # ===============================================================================================================================
 
 function Get-IidFromText([string]$Text) {
-    # Extract unique 50/54/63-digit IIDs from text that pass Mod-7 verification.
-    $clean = $Text -replace '-', ''
-    [regex]::Matches($clean, '\b\d{50}\b|\b\d{54}\b|\b\d{63}\b') |
-    ForEach-Object { $_.Value } |
-    Select-Object -Unique |
-    Where-Object { Test-IidMod7 $_ }
+    # Extract unique 50/54/63-digit IIDs per line (even embedded among other digits) passing Mod-7 verification.
+    $found = @()
+    foreach ($line in ($Text -split '\r?\n')) {
+        $d = $line -replace '[^0-9]', ''
+        for ($i = 0; $i -le ($d.Length - 50); $i++) {
+            foreach ($len in @(63, 54, 50)) {
+                if (($i + $len) -le $d.Length) {
+                    $sub = $d.Substring($i, $len)
+                    if (Test-IidMod7 $sub) { $found += $sub; $i += $len - 1; break }
+                }
+            }
+        }
+    }
+    $found | Select-Object -Unique
 }
 
 # ===============================================================================================================================

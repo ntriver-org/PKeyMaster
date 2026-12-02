@@ -123,6 +123,7 @@ function Find-KeysInFile {
 
     try {
         while ($true) {
+            $hadCarry = ($carry -gt 0)
             $read = 0
             while ($read -lt $chunkSize) {
                 $n = $fs.Read($buffer, $carry + $read, $chunkSize - $read)
@@ -131,17 +132,26 @@ function Find-KeysInFile {
             }
             if ($read -eq 0 -and $carry -eq 0) { break }
             $totalBytes = $carry + $read
+            $hasMore = ($read -eq $chunkSize)
 
             # By reading as ASCII and removing null characters, we can scan UTF-8, Unicode, and BigEndianUnicode in a single pass
             $text = [System.Text.Encoding]::ASCII.GetString($buffer, 0, $totalBytes).Replace("`0", "")
             foreach ($m in [regex]::Matches($text.ToUpper(), $Pattern)) {
+                if ($hadCarry -and $m.Index -eq 0) { continue }
+                if ($hasMore -and ($m.Index + $m.Length) -eq $text.Length) { continue }
+
                 $val = $m.Value
+                $raw5x5 = $val -replace '[^A-Z0-9]', ''
+                $is5x5 = $raw5x5 -match '^[A-Z0-9]{25}$'
+                if ($is5x5) {
+                    $val = $raw5x5 -replace '(.{5})(?=.)', '$1-'
+                }
                 if (-not $seen.ContainsKey($val)) {
                     $seen[$val] = $true
                     # Minimum 3 distinct characters rule applies only to 5x5 keys to filter out binary dummy/padding sequences
-                    if ($val.Length -eq 29 -and $val -match '^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$') {
+                    if ($is5x5) {
                         $hash = @{}
-                        foreach ($c in $val.ToCharArray()) { if ($c -ne '-') { $hash[$c] = $true } }
+                        foreach ($c in $raw5x5.ToCharArray()) { $hash[$c] = $true }
                         if ($hash.Count -ge 3) { $keys += $val }
                     }
                     else {

@@ -199,16 +199,16 @@ $colsPidGenX = @(
 
 # Standard 5x5 key (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX) (includes N for PKey2009, Z for redeem keys)
 $KeyChars = 'BCDFGHJKMPQRTVWXY2346789N'
-$Win5x5 = "([$KeyChars]{5}-){4}[$KeyChars]{4}[${KeyChars}Z]"
+$Win5x5 = "([$KeyChars]{5}[^A-Z0-9\r\n]{1,8}){4}[$KeyChars]{4}[${KeyChars}Z]|(?<![A-Z0-9])[$KeyChars]{24}[${KeyChars}Z](?![A-Z0-9])"
 
 # Pre-98 OEM key format (12345-OEM-1234567-12345)
-$PreOEM = '(?<![0-9])[0-9]{5}-OEM-[0-9]{7}-[0-9]{5}(?![0-9])'
+$PreOEM = '(?<![A-Za-z0-9-])[0-9]{5}-OEM-[0-9]{7}-[0-9]{5}(?![A-Za-z0-9-])'
 
 # Pre-98 11-digit format (1234-1234567)
-$Pre11 = '(?<![0-9])[0-9]{4}-[0-9]{7}(?![0-9])'
+$Pre11 = '(?<![A-Za-z0-9-])[0-9]{4}-[0-9]{7}(?![A-Za-z0-9-])'
 
 # Pre-98 10-digit format (ABC-1234567)
-$Pre10 = '(?<![A-Za-z0-9])[A-Za-z0-9]{3}-[0-9]{7}(?![0-9])'
+$Pre10 = '(?<![A-Za-z0-9-])[A-Za-z0-9]{3}-[0-9]{7}(?![A-Za-z0-9-])'
 
 $regexPre98 = "$PreOEM|$Pre11|$Pre10"
 $regexAll = "$Win5x5|$PreOEM|$Pre11|$Pre10"
@@ -229,10 +229,20 @@ function Format-Key([string]$Key) {
     # Normalize a key into its canonical form.
     if (-not $Key) { return "" }
 
-    $keyUpper = $Key.ToUpper()
-    if ($keyUpper -match $regexAll) { return $matches[0] }
+    $trimmed = $Key.Trim().ToUpper()
+    if ($trimmed -match $regexAll) {
+        $m = $matches[0]
+        $raw5x5 = $m -replace '[^A-Z0-9]', ''
+        if ($raw5x5 -match '^[A-Z0-9]{25}$') { return ($raw5x5 -replace '(.{5})(?=.)', '$1-') }
+        return $m
+    }
 
-    return ($keyUpper -replace '[^A-Z0-9-]', '').Trim()
+    $stripped = $trimmed -replace '[^A-Z0-9]', ''
+    if ($stripped -match "^[$KeyChars]{24}[${KeyChars}Z]$") {
+        return ($stripped -replace '(.{5})(?=.)', '$1-')
+    }
+
+    return ($trimmed -replace '[^A-Z0-9-]', '')
 }
 
 # ===============================================================================================================================
@@ -240,7 +250,7 @@ function Format-Key([string]$Key) {
 # Returns "PidGenX", "Pre98", or "Invalid" based on format.
 function Get-KeyFormat([string]$Key) {
     if ($Key -match $Win5x5) { return "PidGenX" }
-    if ($Key -match "(?:$regexPre98)") { return "Pre98" }
+    if ($Key -match "^(?:$regexPre98)$") { return "Pre98" }
     return "Invalid"
 }
 
