@@ -332,7 +332,8 @@ if (Test-Path `$kc) {
             $OutputBox,
             [object[]]$ControlsToDisable,
             [scriptblock]$Completed,
-            [switch]$CollectObjects
+            [switch]$CollectObjects,
+            $CancelButton = $null
         )
 
         $toolScriptPath = Resolve-ToolScriptPath -ScriptName $ScriptName
@@ -346,6 +347,9 @@ if (Test-Path `$kc) {
         }
 
         $isBatchTask = Test-IsBatchTask -Arguments $Arguments
+        if ($CancelButton -and -not $isBatchTask) {
+            $CancelButton = $null
+        }
         $sleepPrevention = $setSleepPrevention
 
         $setControlsEnabled = {
@@ -405,6 +409,19 @@ if (Test-Path `$kc) {
         [void]$powerShellPipeline.AddArgument([bool]$CollectObjects)
 
         $asyncResult = $powerShellPipeline.BeginInvoke()
+        $origCancelText = if ($CancelButton) { $CancelButton.Text } else { $null }
+        $cancelState = @{ Cancelled = $false }
+        if ($CancelButton) {
+            $CancelButton.Text = 'Cancel'
+            $CancelButton.Enabled = $true
+            $CancelButton.Tag = {
+                if (-not $cancelState.Cancelled) {
+                    $cancelState.Cancelled = $true
+                    $CancelButton.Enabled = $false
+                    [void]$powerShellPipeline.BeginStop($null, $null)
+                }
+            }.GetNewClosure()
+        }
         if ($isBatchTask) {
             # Prevent computer from sleeping during batch operations
             & $sleepPrevention $true
@@ -514,13 +531,18 @@ if (Test-Path `$kc) {
                         $taskSucceeded = $true
                     }
                     catch {
-                        $message = if ($_.Exception.InnerException) {
-                            $_.Exception.InnerException.Message
+                        if ($cancelState.Cancelled -or $_.Exception.InnerException -is [System.Management.Automation.PipelineStoppedException]) {
+                            & $appendOutput @('', '[c:White:DarkRed]The operation was canceled by the user.')
                         }
                         else {
-                            $_.Exception.Message
+                            $message = if ($_.Exception.InnerException) {
+                                $_.Exception.InnerException.Message
+                            }
+                            else {
+                                $_.Exception.Message
+                            }
+                            & $appendOutput @($message)
                         }
-                        & $appendOutput @($message)
                     }
                     finally {
                         if ($isBatchTask) {
@@ -529,6 +551,11 @@ if (Test-Path `$kc) {
                         }
 
                         $powerShellPipeline.Dispose()
+
+                        if ($CancelButton) {
+                            $CancelButton.Tag = $null
+                            $CancelButton.Text = $origCancelText
+                        }
                         
                         if ($OutputBox -and $OutputBox.Text -eq 'Checking, please wait...') {
                             $OutputBox.Clear()
@@ -1940,11 +1967,11 @@ if (Test-Path `$kc) {
         })
     $mainWindow.Add_KeyDown({
             if ($_.KeyCode -eq 'Enter' -and -not $_.Alt -and -not $_.Control) {
-                if ($mainTabControl.SelectedTab -eq $iidCidTabPage -and $getCidButton.Enabled) {
+                if ($mainTabControl.SelectedTab -eq $iidCidTabPage -and $getCidButton.Enabled -and $null -eq $getCidButton.Tag) {
                     $getCidButton.PerformClick()
                     $_.SuppressKeyPress = $true
                 }
-                elseif ($mainTabControl.SelectedTab -eq $keyCheckerTabPage -and $checkKeyButton.Enabled) {
+                elseif ($mainTabControl.SelectedTab -eq $keyCheckerTabPage -and $checkKeyButton.Enabled -and $null -eq $checkKeyButton.Tag) {
                     $checkKeyButton.PerformClick()
                     $_.SuppressKeyPress = $true
                 }
@@ -2020,6 +2047,7 @@ if (Test-Path `$kc) {
         })
 
     $checkKeyButton.Add_Click({
+            if ($this.Tag -is [scriptblock]) { & $this.Tag; return }
             Invoke-UiAction {
                 $arguments = @{}
 
@@ -2069,7 +2097,7 @@ if (Test-Path `$kc) {
                     $keyLogsCheckBox,
                     $checkKeyButton
                 )
-                Start-ToolTask -ScriptName 'KeyChecker.ps1' -Arguments $arguments -OutputBox $keyCheckerOutputBox -ControlsToDisable $keyCheckerControls -Completed $null
+                Start-ToolTask -ScriptName 'KeyChecker.ps1' -Arguments $arguments -OutputBox $keyCheckerOutputBox -ControlsToDisable $keyCheckerControls -Completed $null -CancelButton $checkKeyButton
                 $keyCheckerOutputBox.Text = 'Checking, please wait...'
             }
         })
@@ -2105,6 +2133,7 @@ if (Test-Path `$kc) {
     )
 
     $getCidButton.Add_Click({
+            if ($this.Tag -is [scriptblock]) { & $this.Tag; return }
             Invoke-UiAction {
                 if (-not (Confirm-ActivationSlotUse)) {
                     return
@@ -2118,7 +2147,7 @@ if (Test-Path `$kc) {
                     $arguments['ExportLogs'] = $true
                 }
 
-                Start-ToolTask -ScriptName 'GetCID.ps1' -Arguments $arguments -OutputBox $iidCidOutputBox -ControlsToDisable $iidCidTaskControls -Completed { Update-DepositCidState }
+                Start-ToolTask -ScriptName 'GetCID.ps1' -Arguments $arguments -OutputBox $iidCidOutputBox -ControlsToDisable $iidCidTaskControls -Completed { Update-DepositCidState } -CancelButton $getCidButton
                 $iidCidOutputBox.Text = 'Checking, please wait...'
             }
         })
@@ -2364,6 +2393,7 @@ if (Test-Path `$kc) {
     )
 
     $scanButton.Add_Click({
+            if ($this.Tag -is [scriptblock]) { & $this.Tag; return }
             Invoke-UiAction {
                 $patterns = @($scanFilterTextBox.Text.Trim() -split '[,; ]+' | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLower() })
                 $filePath = $scanFileTextBox.Text.Trim()
@@ -2388,7 +2418,7 @@ if (Test-Path `$kc) {
                     $scriptName = 'ScanKeysInDPID.ps1'
                 }
 
-                Start-ToolTask -ScriptName $scriptName -Arguments $arguments -OutputBox $scanKeysOutputBox -ControlsToDisable $scanTaskControls -Completed $updateScanModeUi
+                Start-ToolTask -ScriptName $scriptName -Arguments $arguments -OutputBox $scanKeysOutputBox -ControlsToDisable $scanTaskControls -Completed $updateScanModeUi -CancelButton $scanButton
             }
         })
 
