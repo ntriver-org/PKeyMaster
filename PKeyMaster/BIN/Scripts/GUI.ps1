@@ -72,6 +72,76 @@ function Initialize-WinForms {
 }
 
 # ===============================================================================================================================
+
+function Add-OutputLines {
+    param(
+        $Box,
+        [string[]]$Lines
+    )
+
+    if (-not $Box -or -not $Lines -or $Lines.Count -eq 0) {
+        return
+    }
+
+    if ($Box.Text -eq 'Checking, please wait...') {
+        $Box.Clear()
+    }
+
+    try {
+        foreach ($line in $Lines) {
+            # Prepend a newline for every line except the very first one
+            if ($Box.TextLength -gt 0) {
+                $Box.AppendText([Environment]::NewLine)
+            }
+
+            $currentColor = $Box.ForeColor
+            $currentBackColor = $Box.BackColor
+
+            if ($line -match '\[c:') {
+                $colorMatches = [regex]::Matches($line, '\[c:(?<f>[^:\]]+):(?<b>[^:\]]+)\]')
+                $lastIndex = 0
+
+                foreach ($m in $colorMatches) {
+                    $chunk = $line.Substring($lastIndex, $m.Index - $lastIndex)
+                    if ($chunk.Length -gt 0) {
+                        $start = $Box.TextLength
+                        $Box.AppendText($chunk)
+                        $Box.Select($start, $Box.TextLength - $start)
+                        $Box.SelectionColor = $currentColor
+                        $Box.SelectionBackColor = $currentBackColor
+                    }
+
+                    # Set new colors for subsequent text
+                    $f = $m.Groups['f'].Value
+                    $b = $m.Groups['b'].Value
+                    if ($f -ne '-') { $currentColor = if ($f.StartsWith('#')) { [System.Drawing.ColorTranslator]::FromHtml($f) } else { [System.Drawing.Color]::FromName($f) } }
+                    if ($b -ne '-') { $currentBackColor = if ($b.StartsWith('#')) { [System.Drawing.ColorTranslator]::FromHtml($b) } else { [System.Drawing.Color]::FromName($b) } }
+
+                    $lastIndex = $m.Index + $m.Length
+                }
+
+                $line = $line.Substring($lastIndex)
+            }
+
+            if ($line.Length -gt 0) {
+                $start = $Box.TextLength
+                $Box.AppendText($line)
+                $Box.Select($start, $Box.TextLength - $start)
+                $Box.SelectionColor = $currentColor
+                $Box.SelectionBackColor = $currentBackColor
+            }
+
+            # Clear selection to avoid highlighting and ensure correct scrolling
+            $Box.Select($Box.TextLength, 0)
+        }
+
+        $Box.SelectionStart = $Box.TextLength
+        $Box.ScrollToCaret()
+    }
+    catch { }
+}
+
+# ===============================================================================================================================
 # Main GUI entry point
 # ===============================================================================================================================
 
@@ -438,69 +508,10 @@ if (Test-Path `$kc) {
         $taskSucceeded = $false
         $resultObjects = New-Object 'System.Collections.Generic.List[object]'
 
+        $addLines = ${function:Add-OutputLines}
         $appendOutput = {
             param([string[]]$Lines)
-
-            if (-not $OutputBox -or -not $Lines -or $Lines.Count -eq 0) {
-                return
-            }
-
-            if ($OutputBox.Text -eq 'Checking, please wait...') {
-                $OutputBox.Clear()
-            }
-
-            try {
-                foreach ($line in $Lines) {
-                    # Prepend a newline for every line except the very first one
-                    if ($OutputBox.TextLength -gt 0) {
-                        $OutputBox.AppendText([Environment]::NewLine)
-                    }
-
-                    $currentColor = $OutputBox.ForeColor
-                    $currentBackColor = $OutputBox.BackColor
-
-                    if ($line -match '\[c:') {
-                        $colorMatches = [regex]::Matches($line, '\[c:(?<f>[^:\]]+):(?<b>[^:\]]+)\]')
-                        $lastIndex = 0
-                        
-                        foreach ($m in $colorMatches) {
-                            $chunk = $line.Substring($lastIndex, $m.Index - $lastIndex)
-                            if ($chunk.Length -gt 0) {
-                                $start = $OutputBox.TextLength
-                                $OutputBox.AppendText($chunk)
-                                $OutputBox.Select($start, $OutputBox.TextLength - $start)
-                                $OutputBox.SelectionColor = $currentColor
-                                $OutputBox.SelectionBackColor = $currentBackColor
-                            }
-                            
-                            # Set new colors for subsequent text
-                            $f = $m.Groups['f'].Value
-                            $b = $m.Groups['b'].Value
-                            if ($f -ne '-') { $currentColor = [System.Drawing.Color]::FromName($f) }
-                            if ($b -ne '-') { $currentBackColor = [System.Drawing.Color]::FromName($b) }
-                            
-                            $lastIndex = $m.Index + $m.Length
-                        }
-                        
-                        $line = $line.Substring($lastIndex)
-                    }
-
-                    if ($line.Length -gt 0) {
-                        $start = $OutputBox.TextLength
-                        $OutputBox.AppendText($line)
-                        $OutputBox.Select($start, $OutputBox.TextLength - $start)
-                        $OutputBox.SelectionColor = $currentColor
-                        $OutputBox.SelectionBackColor = $currentBackColor
-                    }
-                    
-                    # Clear selection to avoid highlighting and ensure correct scrolling
-                    $OutputBox.Select($OutputBox.TextLength, 0)
-                }
-
-                $OutputBox.SelectionStart = $OutputBox.TextLength
-                $OutputBox.ScrollToCaret()
-            }
-            catch { }
+            & $addLines -Box $OutputBox -Lines $Lines
         }.GetNewClosure()
 
         $pollTimer = New-Object System.Windows.Forms.Timer
@@ -1043,8 +1054,7 @@ if (Test-Path `$kc) {
         )
 
         $OutputBox.Clear()
-        $OutputBox.SelectionColor = [System.Drawing.Color]::White
-        $OutputBox.Text = $Text
+        Add-OutputLines -Box $OutputBox -Lines ($Text -split "`r?`n")
 
         $searchIndex = 0
         while ($true) {
@@ -1057,72 +1067,73 @@ if (Test-Path `$kc) {
             if ($urlEndIndex -eq -1) { $urlEndIndex = $OutputBox.Text.Length }
             
             $OutputBox.Select($urlStartIndex, $urlEndIndex - $urlStartIndex)
-            $OutputBox.SelectionBackColor = [System.Drawing.Color]::Black
+            $OutputBox.SelectionBackColor = [System.Drawing.ColorTranslator]::FromHtml('#01162C')
             
             $searchIndex = $urlEndIndex
         }
-        $OutputBox.Select($OutputBox.TextLength, 0)
+        $OutputBox.Select(0, 0)
+        $OutputBox.ScrollToCaret()
     }
 
     # ===============================================================================================================================
 
     function Restore-IntroText {
-        $keyCheckerText = "Key Checker`r`n" +
-        "`r`nValidates Microsoft keys (Windows, Office, VS, etc.) from Windows 95 era to present.`r`n" +
-        "`r`nAvailable options:" +
-        "`r`n  Certification - Checks the key certification status via SLCertifyProduct API." +
-        "`r`n  Activation    - Activates the key via SLActivateProduct API (consumes activation slot)." +
-        "`r`n  MAK Count     - Checks the remaining MAK activation count via Batch API." +
-        "`r`n  Redeem Status - Checks the status of a redeem key via the OLSC API." +
-        "`r`n  IID           - Retrieves the IID via PidGenX.dll." +
-        "`r`n  CID           - Retrieves the CID via Visual/Batch API (consumes activation slot)." +
-        "`r`n  Logs          - Saves the results to the Desktop.`r`n" +
-        "`r`nEnter a key (e.g., NJCF7-PW8QT-3324D-688JX-2YV66) and click Check.`r`n" +
-        "`r`nFor more information: $repositoryUrl`r`n"
+        $keyCheckerText = "[c:White:#2B6CB0] Key Checker `r`n" +
+        "`r`n [c:Gainsboro:-]Validates Microsoft keys (Windows, Office, VS, etc.) from Windows 95 era to present.`r`n" +
+        "`r`n[c:White:#2B6CB0] Available options: " +
+        "`r`n  [c:White:-]Certification [c:Gainsboro:-]- Checks the key certification status via SLCertifyProduct API." +
+        "`r`n  [c:White:-]Activation    [c:Gainsboro:-]- Activates the key via SLActivateProduct API (consumes activation slot)." +
+        "`r`n  [c:White:-]MAK Count     [c:Gainsboro:-]- Checks the remaining MAK activation count via Batch API." +
+        "`r`n  [c:White:-]Redeem Status [c:Gainsboro:-]- Checks the status of a redeem key via the OLSC API." +
+        "`r`n  [c:White:-]IID           [c:Gainsboro:-]- Retrieves the IID via PidGenX.dll." +
+        "`r`n  [c:White:-]CID           [c:Gainsboro:-]- Retrieves the CID via Visual/Batch API (consumes activation slot)." +
+        "`r`n  [c:White:-]Logs          [c:Gainsboro:-]- Saves the results to the Desktop.`r`n" +
+        "`r`n [c:Gainsboro:-]Enter a key (e.g., [c:#B2E8AD:-]NJCF7-PW8QT-3324D-688JX-2YV66[c:Gainsboro:-]) and click Check.`r`n" +
+        "`r`n [c:Gainsboro:-]For more information: $repositoryUrl`r`n"
         Set-IntroText -OutputBox $keyCheckerOutputBox -Text $keyCheckerText
 
-        $iidCidText = "IID/CID Retrieval & Deposit`r`n" +
-        "`r`nUpper Section: Manual CID Retrieval" +
-        "`r`n  Retrieves the CID via VisualApi, with BatchApi fallback." +
-        "`r`n  Enter a 50, 54, or 63-digit IID, or select an IID file." +
-        "`r`n  Example: 442875505090948411270215934376216135091582729253066826014283446`r`n" +
-        "`r`nLower Section: Installed Product Activation" +
-        "`r`n  1. Click 'Get IID/CID...' to scan for products." +
-        "`r`n  2. Select a product from the list." +
-        "`r`n  3. Click 'Deposit CID' to activate it.`r`n" +
-        "`r`nLogs: Saves API payloads to the Desktop.`r`n"
+        $iidCidText = "[c:White:#2B6CB0] IID/CID Retrieval & Deposit `r`n" +
+        "`r`n[c:White:#2B6CB0] Upper Section: Manual CID Retrieval " +
+        "`r`n  [c:Gainsboro:-]Retrieves the CID via VisualApi, with BatchApi fallback." +
+        "`r`n  [c:Gainsboro:-]Enter a 50, 54, or 63-digit IID, or select an IID file." +
+        "`r`n  [c:Gainsboro:-]Example: [c:#B2E8AD:-]442875505090948411270215934376216135091582729253066826014283446`r`n" +
+        "`r`n[c:White:#2B6CB0] Lower Section: Installed Product Activation " +
+        "`r`n  [c:White:-]1. [c:Gainsboro:-]Click 'Get IID/CID...' to scan for products." +
+        "`r`n  [c:White:-]2. [c:Gainsboro:-]Select a product from the list." +
+        "`r`n  [c:White:-]3. [c:Gainsboro:-]Click 'Deposit CID' to activate it.`r`n" +
+        "`r`n [c:White:-]Logs: [c:Gainsboro:-]Saves API payloads to the Desktop.`r`n"
         Set-IntroText -OutputBox $iidCidOutputBox -Text $iidCidText
 
-        $idCheckerText = "ID Checker`r`n" +
-        "`r`nDecodes Microsoft ID strings to reveal product licensing details.`r`n" +
-        "`r`nAvailable Options:" +
-        "`r`n  - ActConfig ID        - Decodes ActConfig ID." +
-        "`r`n  - Activation ID       - Looks up Activation ID in PKeyConfigs with Store API fallback." +
-        "`r`n  - Part Number         - Looks up Part Number in PKeyConfigs with Store API fallback." +
-        "`r`n  - Label ID            - Decodes Label ID." +
-        "`r`n  - Product ID          - Decodes 20-digit Product ID (PID)." +
-        "`r`n  - Extended Product ID - Decodes Extended Product ID (EPID).`r`n" +
-        "`r`nEnter an ID above and click the corresponding button.`r`n"
+        $idCheckerText = "[c:White:#2B6CB0] ID Checker `r`n" +
+        "`r`n [c:Gainsboro:-]Decodes Microsoft ID strings to reveal product licensing details.`r`n" +
+        "`r`n[c:White:#2B6CB0] Available options: " +
+        "`r`n  [c:White:-]ActConfig ID        [c:Gainsboro:-]- Decodes ActConfig ID." +
+        "`r`n  [c:White:-]Activation ID       [c:Gainsboro:-]- Looks up Activation ID in PKeyConfigs with Store API fallback." +
+        "`r`n  [c:White:-]Part Number         [c:Gainsboro:-]- Looks up Part Number in PKeyConfigs with Store API fallback." +
+        "`r`n  [c:White:-]Label ID            [c:Gainsboro:-]- Decodes Label ID." +
+        "`r`n  [c:White:-]Product ID          [c:Gainsboro:-]- Decodes 20-digit Product ID (PID)." +
+        "`r`n  [c:White:-]Extended Product ID [c:Gainsboro:-]- Decodes Extended Product ID (EPID).`r`n" +
+        "`r`n [c:Gainsboro:-]Enter an ID above and click the corresponding button.`r`n"
         Set-IntroText -OutputBox $idCheckerOutputBox -Text $idCheckerText
 
-        $readerText = "PKeyConfig Catalog Reader`r`n" +
-        "`r`nExtracts metadata from .xrm-ms, .xml, and .xrm catalogs.`r`n" +
-        "`r`nFeatures:" +
-        "`r`n  - Batch Export: Processes files or directories." +
-        "`r`n  - CSV Output: Generates product spreadsheets." +
-        "`r`n  - Merged CSV: Combines catalogs into a single spreadsheet (folders only)." +
-        "`r`n  - Recursive Search: Finds catalogs in subfolders.`r`n" +
-        "`r`nSelect a source path and click Export CSV or Export Merged CSV to begin.`r`n"
+        $readerText = "[c:White:#2B6CB0] PKeyConfig Catalog Reader `r`n" +
+        "`r`n [c:Gainsboro:-]Extracts metadata from .xrm-ms, .xml, and .xrm catalogs.`r`n" +
+        "`r`n[c:White:#2B6CB0] Features: " +
+        "`r`n  [c:White:-]Batch Export     [c:Gainsboro:-]- Processes files or directories." +
+        "`r`n  [c:White:-]CSV Output       [c:Gainsboro:-]- Generates product spreadsheets." +
+        "`r`n  [c:White:-]Merged CSV       [c:Gainsboro:-]- Combines catalogs into a single spreadsheet (folders only)." +
+        "`r`n  [c:White:-]Recursive Search [c:Gainsboro:-]- Finds catalogs in subfolders.`r`n" +
+        "`r`n [c:Gainsboro:-]Select a source path and click Export CSV or Export Merged CSV to begin.`r`n"
         Set-IntroText -OutputBox $readerOutputBox -Text $readerText
 
-        $scanKeysText = "System & File Scanner`r`n" +
-        "`r`nScans files or the system for license metadata.`r`n" +
-        "`r`nAvailable Scanner Actions:" +
-        "`r`n  - Scan Files: Searches for 5x5 keys and DPID blobs." +
-        "`r`n  - List of system files containing keys: $homePageUrl/pkeymaster/scan-keys" +
-        "`r`n  - Installed Keys: Extracts keys from the trusted store." +
-        "`r`n  - Registry: Scans for DPID blobs of Microsoft products." +
-        "`r`n  - BIOS/UEFI MSDM: Reads the OEM keys from the firmware.`r`n"
+        $scanKeysText = "[c:White:#2B6CB0] System & File Scanner `r`n" +
+        "`r`n [c:Gainsboro:-]Scans files or the system for license metadata.`r`n" +
+        "`r`n[c:White:#2B6CB0] Available Scanner Actions: " +
+        "`r`n  [c:White:-]Scan Files     [c:Gainsboro:-]- Searches for 5x5 keys, SPP trusted stores (TS), and DPID blobs." +
+        "`r`n  [c:White:-]System Files   [c:Gainsboro:-]- Reference list: $homePageUrl/pkeymaster/scan-keys" +
+        "`r`n  [c:White:-]Installed Keys [c:Gainsboro:-]- Extracts keys from the trusted store." +
+        "`r`n  [c:White:-]Registry       [c:Gainsboro:-]- Scans for DPID blobs of Microsoft products." +
+        "`r`n  [c:White:-]BIOS/UEFI MSDM [c:Gainsboro:-]- Reads the OEM keys from the firmware.`r`n"
         Set-IntroText -OutputBox $scanKeysOutputBox -Text $scanKeysText
     }
 
