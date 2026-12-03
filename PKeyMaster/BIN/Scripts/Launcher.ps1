@@ -29,7 +29,8 @@ $GuiPath = Join-Path $ScriptRoot 'BIN\Scripts\GUI.ps1'
 $ChecksumFile = Join-Path $ScriptRoot 'checksums.sha256'
 $BaseUrl = 'https://ntriver.org/'
 $GitUrl = 'https://github.com/ntriver-org/PKeyMaster'
-$Version = '0.4'
+$Version = '0.5 Dev'
+$StableUpdateCheckVersion = '0.4'
 
 # Pick the right system folder - avoids 32-bit emulation on 64-bit systems
 $SysPath = if (Test-Path "$env:SystemRoot\Sysnative") { "$env:SystemRoot\Sysnative" } else { "$env:SystemRoot\System32" }
@@ -70,7 +71,7 @@ if ($build -lt 6001) {
 # ===============================================================================================================================
 
 $UpdateAvail = $false
-$VerFlat = $Version -replace '\.', ''
+$VerFlat = $StableUpdateCheckVersion -replace '\.', ''
 $Mirrors = @(
     ([uri]$BaseUrl).Host
 )
