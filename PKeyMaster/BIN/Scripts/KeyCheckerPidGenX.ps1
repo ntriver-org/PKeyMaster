@@ -332,7 +332,9 @@ function Get-LicenseType {
             "OEM*" { return 2 }
             "Volume*" { return 3 }
             "Retail*" { if ($IsUpgrade) { return 1 } return 0 }
+            "VT*" { return 0 }
             "PGS:TB*" { return 4 }
+            # pidgenx.dll refuses to verify unknown KeyType prefixes like BSID with error code 0x8A010001; fall back to 0 to still verify the key in such buggy cases
             default { return 0 }
         }
     }

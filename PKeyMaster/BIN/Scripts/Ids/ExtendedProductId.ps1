@@ -72,7 +72,7 @@ Import-Module "$scriptDir\..\Libs\Common.psm1"
 
 function Get-LicenseTypeName([int]$Code) {
     switch ($Code) {
-        0 { return "Retail" }
+        0 { return "Retail / VT:IA" }
         1 { return "Retail:Upgrade" }
         2 { return "OEM" }
         3 { return "Volume" }
