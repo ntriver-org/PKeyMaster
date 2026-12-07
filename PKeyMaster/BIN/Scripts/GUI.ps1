@@ -156,6 +156,7 @@ function Show-PKeyMasterGui {
     $browsePlaceholder = 'Click to browse...'
     $Script:CreatedBatchFiles = New-Object 'System.Collections.Generic.List[string]'
     $Script:TaskRunspaces = @{}
+    $Script:ActiveTaskScopes = @{}
     $Script:ActiveBatchCount = 0
     $Script:WarmupPipeline = $null
     $Script:WarmupAsyncResult = $null
@@ -437,9 +438,16 @@ if (Test-Path `$kc) {
             }
         }.GetNewClosure()
 
+        $activeTaskScopes = $Script:ActiveTaskScopes
+        $updateClearButton = ${function:Update-ClearTabButtonState}
+
         & $setControlsEnabled $false
         if ($OutputBox) {
+            $activeTaskScopes[$OutputBox] = $true
             $OutputBox.Clear()
+        }
+        if ($updateClearButton) {
+            & $updateClearButton
         }
 
         $taskRunspace = Get-TaskRunspace $(if ($OutputBox) { $OutputBox } else { 'Default' })
@@ -592,6 +600,12 @@ if (Test-Path `$kc) {
                         }
 
                         & $setControlsEnabled $true
+                        if ($OutputBox) {
+                            $activeTaskScopes.Remove($OutputBox)
+                        }
+                        if ($updateClearButton) {
+                            & $updateClearButton
+                        }
 
                         if ($Completed) {
                             if ($CollectObjects) {
@@ -1078,6 +1092,15 @@ if (Test-Path `$kc) {
     # ===============================================================================================================================
 
     function Restore-IntroText {
+        param($TargetOutputBox = $null)
+
+        $restoreBox = {
+            param($Box, [string]$Text)
+            if (-not $TargetOutputBox -or [object]::ReferenceEquals($TargetOutputBox, $Box)) {
+                Set-IntroText -OutputBox $Box -Text $Text
+            }
+        }
+
         $keyCheckerText = "[c:White:#2B6CB0] Key Checker `r`n" +
         "`r`n [c:Gainsboro:-]Validates Microsoft keys (Windows, Office, VS, etc.) from Windows 95 era to present.`r`n" +
         "`r`n[c:White:#2B6CB0] Available options: " +
@@ -1090,7 +1113,7 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]Logs          [c:Gainsboro:-]- Saves the results to the Desktop.`r`n" +
         "`r`n [c:Gainsboro:-]Enter a key (e.g., [c:#B2E8AD:-]NJCF7-PW8QT-3324D-688JX-2YV66[c:Gainsboro:-]) and click Check.`r`n" +
         "`r`n [c:Gainsboro:-]For more information: $repositoryUrl`r`n"
-        Set-IntroText -OutputBox $keyCheckerOutputBox -Text $keyCheckerText
+        & $restoreBox $keyCheckerOutputBox $keyCheckerText
 
         $iidCidText = "[c:White:#2B6CB0] IID/CID Retrieval & Deposit `r`n" +
         "`r`n[c:White:#2B6CB0] Upper Section: Manual CID Retrieval " +
@@ -1102,7 +1125,7 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]2. [c:Gainsboro:-]Select a product from the list." +
         "`r`n  [c:White:-]3. [c:Gainsboro:-]Click 'Deposit CID' to activate it.`r`n" +
         "`r`n [c:White:-]Logs: [c:Gainsboro:-]Saves API payloads to the Desktop.`r`n"
-        Set-IntroText -OutputBox $iidCidOutputBox -Text $iidCidText
+        & $restoreBox $iidCidOutputBox $iidCidText
 
         $idCheckerText = "[c:White:#2B6CB0] ID Checker `r`n" +
         "`r`n [c:Gainsboro:-]Decodes Microsoft ID strings to reveal product licensing details.`r`n" +
@@ -1114,7 +1137,7 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]Product ID          [c:Gainsboro:-]- Decodes 20-digit Product ID (PID)." +
         "`r`n  [c:White:-]Extended Product ID [c:Gainsboro:-]- Decodes Extended Product ID (EPID).`r`n" +
         "`r`n [c:Gainsboro:-]Enter an ID above and click the corresponding button.`r`n"
-        Set-IntroText -OutputBox $idCheckerOutputBox -Text $idCheckerText
+        & $restoreBox $idCheckerOutputBox $idCheckerText
 
         $readerText = "[c:White:#2B6CB0] PKeyConfig Catalog Reader `r`n" +
         "`r`n [c:Gainsboro:-]Extracts metadata from .xrm-ms, .xml, and .xrm catalogs.`r`n" +
@@ -1124,7 +1147,7 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]Merged CSV       [c:Gainsboro:-]- Combines catalogs into a single spreadsheet (folders only)." +
         "`r`n  [c:White:-]Recursive Search [c:Gainsboro:-]- Finds catalogs in subfolders.`r`n" +
         "`r`n [c:Gainsboro:-]Select a source path and click Export CSV or Export Merged CSV to begin.`r`n"
-        Set-IntroText -OutputBox $readerOutputBox -Text $readerText
+        & $restoreBox $readerOutputBox $readerText
 
         $scanKeysText = "[c:White:#2B6CB0] System & File Scanner `r`n" +
         "`r`n [c:Gainsboro:-]Scans files or the system for license metadata.`r`n" +
@@ -1134,7 +1157,7 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]Installed Keys [c:Gainsboro:-]- Extracts keys from the trusted store." +
         "`r`n  [c:White:-]Registry       [c:Gainsboro:-]- Scans for DPID blobs of Microsoft products." +
         "`r`n  [c:White:-]BIOS/UEFI MSDM [c:Gainsboro:-]- Reads the OEM keys from the firmware.`r`n"
-        Set-IntroText -OutputBox $scanKeysOutputBox -Text $scanKeysText
+        & $restoreBox $scanKeysOutputBox $scanKeysText
     }
 
     # ===============================================================================================================================
@@ -1406,11 +1429,17 @@ if (Test-Path `$kc) {
     }
     $mainTabControl.TabPages.AddRange(@($keyCheckerTabPage, $idCheckerTabPage, $iidCidTabPage, $readerTabPage, $scanKeysTabPage, $aboutTabPage))
 
+    $topNavPanel = New-WinFormsControl -TypeName 'Panel' -Properties @{
+        Dock    = 'Top'
+        Height  = (Get-ScaledDpi 32)
+        Padding = New-Padding -Left 0 -Top 0 -Right (Get-ScaledDpi 6) -Bottom (Get-ScaledDpi 2)
+    }
+
     $tabStripPanel = New-WinFormsControl -TypeName 'FlowLayoutPanel' -Properties @{
-        Dock         = 'Top'
+        Dock         = 'Left'
         WrapContents = $false
         AutoSize     = $true
-        Padding      = New-Padding -Left (Get-ScaledDpi 6) -Top 0 -Right (Get-ScaledDpi 6) -Bottom (Get-ScaledDpi 2)
+        Padding      = New-Padding -Left (Get-ScaledDpi 6) -Top 0 -Right (Get-ScaledDpi 6) -Bottom 0
     }
     for ($tabIndex = 0; $tabIndex -lt $mainTabControl.TabPages.Count; $tabIndex++) {
         $tabPage = $mainTabControl.TabPages[$tabIndex]
@@ -1431,6 +1460,12 @@ if (Test-Path `$kc) {
             }.GetNewClosure())
         $tabStripPanel.Controls.Add($tabButton)
     }
+
+    $clearTabButton = New-FormButton -Text ([string][char]0x21BB) -Tooltip 'Clear output and reset the active tab to its default state.' -Width (Get-ScaledDpi 30) -Height (Get-ScaledDpi 30)
+    $clearTabButton.Font = New-UiFont -FontNames @('Segoe UI', 'Tahoma') -Size 13
+    $clearTabButton.Dock = 'Right'
+    $clearTabButton.TabStop = $false
+    $topNavPanel.Controls.AddRange(@($tabStripPanel, $clearTabButton))
 
     $keyCheckerTopPanel = New-FormPanel -Height (Get-ScaledDpi 144)
     $keyLabel = New-FormLabel -Text 'Key(s)'
@@ -1611,7 +1646,73 @@ if (Test-Path `$kc) {
     $aboutTabPage.Controls.Add($aboutLayout)
 
     $mainWindow.Controls.Add($mainTabControl)
-    $mainWindow.Controls.Add($tabStripPanel)
+    $mainWindow.Controls.Add($topNavPanel)
+
+    $tabOutputMap = @{
+        $keyCheckerTabPage = $keyCheckerOutputBox
+        $idCheckerTabPage  = $idCheckerOutputBox
+        $iidCidTabPage     = $iidCidOutputBox
+        $readerTabPage     = $readerOutputBox
+        $scanKeysTabPage   = $scanKeysOutputBox
+    }
+
+    function Update-ClearTabButtonState {
+        $tab = $mainTabControl.SelectedTab
+        $outputBox = if ($tab) { $tabOutputMap[$tab] } else { $null }
+        $clearTabButton.Enabled = ($null -ne $outputBox) -and (-not $Script:ActiveTaskScopes.ContainsKey($outputBox))
+    }
+
+    function Clear-ActiveTab {
+        $tab = $mainTabControl.SelectedTab
+        if (-not $tab) { return }
+        $outputBox = $tabOutputMap[$tab]
+        if (-not $outputBox -or $Script:ActiveTaskScopes.ContainsKey($outputBox)) { return }
+
+        switch ($tab) {
+            $keyCheckerTabPage {
+                $keyTextBox.Text = ''
+                $keyFileTextBox.Text = $browsePlaceholder
+                foreach ($cb in @($certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $installationIdCheckBox, $confirmationIdCheckBox, $keyLogsCheckBox)) {
+                    $cb.Checked = $false
+                }
+                $profileState['CustomPath'] = ''
+                $profileState['LastMode'] = 'Automatic'
+                $profileState['LastPath'] = ''
+                Update-ProfileList -TargetMode 'Automatic'
+            }
+            $idCheckerTabPage {
+                $idCheckerIdTextBox.Text = ''
+            }
+            $iidCidTabPage {
+                $installationIdTextBox.Text = ''
+                $installationIdFileTextBox.Text = $browsePlaceholder
+                $manualCidLogsCheckBox.Checked = $false
+                $installedProductLogsCheckBox.Checked = $false
+                Set-InstalledProducts -Products @()
+            }
+            $readerTabPage {
+                $readerFileTextBox.Text = $browsePlaceholder
+                $readerFolderTextBox.Text = $browsePlaceholder
+                $readerRecurseCheckBox.Checked = $true
+            }
+            $scanKeysTabPage {
+                $scanFileTextBox.Text = $browsePlaceholder
+                $scanFolderTextBox.Text = $browsePlaceholder
+                $scanRecurseCheckBox.Checked = $false
+                $scanKeyCheckBox.Checked = $true
+                $scanTsCheckBox.Checked = $false
+                $scanDpidCheckBox.Checked = $false
+                $scanLogsCheckBox.Checked = $false
+                & $updateScanModeUi
+            }
+        }
+
+        Restore-IntroText -TargetOutputBox $outputBox
+    }
+
+    $clearTabButton.Add_Click({
+            Invoke-UiAction { Clear-ActiveTab }
+        })
 
     # ===============================================================================================================================
     # Dynamic layout
@@ -1964,6 +2065,7 @@ if (Test-Path `$kc) {
             Update-Layout
             Update-ProfileList -TargetMode 'Automatic'
             Restore-IntroText
+            Update-ClearTabButtonState
             Start-WarmupTask
             if ($Launcher) {
                 try {
@@ -1989,6 +2091,7 @@ if (Test-Path `$kc) {
         })
     $mainTabControl.Add_SelectedIndexChanged({
             Update-Layout
+            Update-ClearTabButtonState
         })
     $mainWindow.Add_KeyDown({
             if ($_.KeyCode -eq 'Enter' -and -not $_.Alt -and -not $_.Control) {
