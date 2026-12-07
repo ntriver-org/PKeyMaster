@@ -169,10 +169,10 @@ function Invoke-WgetTextRequest($Method, $Url, $Body, $Headers, $ContentType, $U
             $lines = @($err -split "`r?`n" | Where-Object { $_ -match '\S' })
                         
             # Try to extract the HTTP status (e.g., 403 Forbidden) from headers
-            $statusLine = @($lines | Where-Object { $_ -match '^\s*HTTP/\d\.\d\s+(.+)$' } | Select-Object -Last 1)
+            $statusLine = @($lines | Where-Object { $_ -match '^\s*HTTP/[0-9]\.[0-9]\s+(.+)$' } | Select-Object -Last 1)
             if ($statusLine) {
                 $statusText = [string]$statusLine[-1]
-                if ($statusText -match '^\s*HTTP/\d\.\d\s+(.+)$') {
+                if ($statusText -match '^\s*HTTP/[0-9]\.[0-9]\s+(.+)$') {
                     $msg = $matches[1].Trim()
                 }
             }

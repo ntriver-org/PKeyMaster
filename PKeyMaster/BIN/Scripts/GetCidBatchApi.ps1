@@ -138,7 +138,7 @@ function Submit-BatchActivationRequest([string]$RequestFull, [string]$RequestInn
             }
             elseif ($cidNode) {
                 $out.Success = $true
-                $out.CID = ($cidNode.InnerText.Trim() -replace '(\d{6})(?=\d)', '$1-')
+                $out.CID = ($cidNode.InnerText.Trim() -replace '([0-9]{6})(?=[0-9])', '$1-')
                 return $out
             }
             else {
@@ -163,7 +163,7 @@ function Invoke-BatchActivationRequest($InstallationId, $AdvancedPid) {
     # Build request, call BatchActivation, extract CID.
     $out = New-ResponseObject
 
-    $cleanIID = $InstallationId -replace '\D', ''
+    $cleanIID = $InstallationId -replace '[^0-9]', ''
     if ($cleanIID.Length -ne 54 -and $cleanIID.Length -ne 63) {
         $out.ErrorMessage = "Invalid IID length ($($cleanIID.Length)). Must be 54 or 63 digits."
         return $out

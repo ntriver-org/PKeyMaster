@@ -136,7 +136,7 @@ function Resolve-ProductName([string]$pkpn) {
     }
 
     # 3. Legacy 64-bit Decimal (High 32 bits = Title ID)
-    if ($pkpn -match '^\d+$') {
+    if ($pkpn -match '^[0-9]+$') {
         try {
             $hex = ([UInt64]$pkpn).ToString("X16")
             return (Get-DBoxTitle $hex.Substring(0, 8))

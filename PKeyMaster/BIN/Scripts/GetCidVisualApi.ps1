@@ -216,7 +216,7 @@ function New-VisualApiDpopToken($Url, $Method) {
 function Get-ProductNameFromPid($IID, $ProductId, $CID = $null) {
     if (-not $ProductId) { return $null }
 
-    $cleanCid = if ($CID) { $CID -replace '\D', '' } else { $null }
+    $cleanCid = if ($CID) { $CID -replace '[^0-9]', '' } else { $null }
     $pattern = if ($IID -and $IID.Length -eq 63) { '2009' }
     elseif ($cleanCid -and $cleanCid.Length -eq 48) { '2005' }
     elseif ($cleanCid) { '980|986' }
@@ -305,7 +305,7 @@ function Invoke-VisualApiRequest($cleanIid) {
         $cid = [string]$json["cid"]
         if ($cid -and $cid.Trim()) {
             $out.Success = $true
-            $out.CID = ($cid.Trim() -replace '(\d{6})(?=\d)', '$1-')
+            $out.CID = ($cid.Trim() -replace '([0-9]{6})(?=[0-9])', '$1-')
         }
 
         # Resolve exact Product Name (Description) via ProductId.ps1
@@ -343,7 +343,7 @@ function Invoke-VisualApiRequest($cleanIid) {
 # Main execution
 # ===============================================================================================================================
 
-$cleanIid = if ($InstallationId) { $InstallationId -replace '\D', '' } else { "" }
+$cleanIid = if ($InstallationId) { $InstallationId -replace '[^0-9]', '' } else { "" }
 
 if (-not (Get-Command Invoke-PostTextRequest -ErrorAction SilentlyContinue)) {
     $res = New-ResponseObject

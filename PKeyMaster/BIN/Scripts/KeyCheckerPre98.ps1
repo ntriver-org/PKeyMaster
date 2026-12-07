@@ -40,8 +40,8 @@ function Get-DigitSum([string]$str) {
     # Sum of all digits in the string. Returns -1 if any non-digit found.
     $sum = 0
     foreach ($c in $str.ToCharArray()) {
-        if (-not [char]::IsDigit($c)) { return -1 }
-        $sum += [int][string]$c
+        if ([int]$c -lt 48 -or [int]$c -gt 57) { return -1 }
+        $sum += [int]$c - 48
     }
     return $sum
 }
@@ -50,7 +50,7 @@ function Get-DigitSum([string]$str) {
 
 function Test-IsNumeric([string]$str) {
     # True if the string contains only digits.
-    return ($str -match '^\d+$')
+    return ($str -match '^[0-9]+$')
 }
 
 # ===============================================================================================================================

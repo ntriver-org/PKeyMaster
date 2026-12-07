@@ -1275,7 +1275,7 @@ if (Test-Path `$kc) {
         }
 
         $installedProductState['ConfirmationId'] = $confirmationId
-        $depositCidButton.Enabled = ($confirmationId -and (($confirmationId -replace '\D', '') -match '^\d+$'))
+        $depositCidButton.Enabled = ($confirmationId -and (($confirmationId -replace '[^0-9]', '') -match '^[0-9]+$'))
     }
 
     # ===============================================================================================================================

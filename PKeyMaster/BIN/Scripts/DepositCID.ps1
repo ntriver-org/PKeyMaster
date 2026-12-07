@@ -77,8 +77,8 @@ if (-not $ActivationId) {
     return 
 }
 
-$cleanInstallationId = if ($InstallationId) { $InstallationId -replace '\D', '' } else { '' }
-$cleanConfirmationId = if ($ConfirmationId) { $ConfirmationId -replace '\D', '' } else { '' }
+$cleanInstallationId = if ($InstallationId) { $InstallationId -replace '[^0-9]', '' } else { '' }
+$cleanConfirmationId = if ($ConfirmationId) { $ConfirmationId -replace '[^0-9]', '' } else { '' }
 
 if (-not $cleanInstallationId) { 
     Write-Color ($f -f "Error", "-InstallationId is required.") "BgRed"

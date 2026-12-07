@@ -99,7 +99,7 @@ if ($mode -eq "Decode") {
         Write-Color "Please provide -ExtendedProductId to decode." "BgRed"
         return
     }
-    $pattern = '^(\d{5})-(\d{5})-(\d{3})-(\d{6})-(\d{2})-(\d+)-(\d+(?:\.\d+)?)-(\d{7})$'
+    $pattern = '^([0-9]{5})-([0-9]{5})-([0-9]{3})-([0-9]{6})-([0-9]{2})-([0-9]+)-([0-9]+(?:\.[0-9]+)?)-([0-9]{7})$'
 
     if ($cleanEpid -notmatch $pattern) {
         Write-Color "'$ExtendedProductId' is not a valid Extended Product ID." "BgRed"
@@ -133,7 +133,7 @@ else {
         Write-Color "License Type must be 0, 1, 2, 3, 4, or 6." "BgRed"
         return
     }
-    if (-not $MPC -or $MPC.Trim() -notmatch '^\d{5}$') {
+    if (-not $MPC -or $MPC.Trim() -notmatch '^[0-9]{5}$') {
         Write-Color "MPC must be a 5-digit numeric string." "BgRed"
         return
     }

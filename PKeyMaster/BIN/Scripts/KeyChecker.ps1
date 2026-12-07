@@ -162,7 +162,7 @@ function Add-KeyToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$CsvPa
         $val = $obj[$col]
         if ($null -eq $val) { $val = "" }
         $escaped = $val -replace '"', '""'
-        if ($val -match '^\d{12,}$') {
+        if ($val -match '^[0-9]{12,}$') {
             $rowValues += '="{0}"' -f $escaped
         }
         else {

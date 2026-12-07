@@ -347,7 +347,7 @@ function Get-DigitalProductIdFormatted {
     # Filter to get main properties and sort by their corresponding _Offset value
     $sortedProps = $Obj.psobject.properties | Where-Object { $_.Name -notmatch '_Offset$' } | Sort-Object {
         $off = $Obj."$($_.Name)_Offset"
-        if ($off -match '\[(\d+)-') { return [int]$matches[1] }
+        if ($off -match '\[([0-9]+)-') { return [int]$matches[1] }
         return -1
     }
     

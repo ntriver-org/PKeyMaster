@@ -121,7 +121,7 @@ if ($Decode) {
     $ProductId = $ProductId.Trim().ToUpper()
 
     # Pattern 1: PKey2009 (GGGGG-GSSSS-SSSSS-TAGTRAILER e.g. 00105-01234-56789-AA456 or 00105-01234-56789-AAOEM)
-    if ($ProductId -match '^(\d{5})-(\d)(\d{4})-(\d{5})-(A[AB])(\d{3}|OEM)$') {
+    if ($ProductId -match '^([0-9]{5})-([0-9])([0-9]{4})-([0-9]{5})-(A[AB])([0-9]{3}|OEM)$') {
         $is2009 = $true
         $GroupId = [int]($matches[1] + $matches[2])
         $Serial = [long]($matches[3] + $matches[4])
@@ -132,7 +132,7 @@ if ($Decode) {
         $candidates = @( @{ Algorithm = "PKey2009"; GroupId = $GroupId; Note = $null } )
     }
     # Pattern 2: Pre-PKey2009 OEM (MPC-OEM-GGCCCSM-SSSSS or MPC-OEM-00CCCSM-SSSSS)
-    elseif ($ProductId -match '^(\d{5})-OEM-((\d{2})(\d{3})(\d)\d)-(\d{5})$') {
+    elseif ($ProductId -match '^([0-9]{5})-OEM-(([0-9]{2})([0-9]{3})([0-9])[0-9])-([0-9]{5})$') {
         $is2009 = $false
         $IsOem = $true
         $MPC = $matches[1]
@@ -144,7 +144,7 @@ if ($Decode) {
         $randomValue = $null
     }
     # Pattern 3: Pre-PKey2009 Non-OEM (MPC-CCC-SSSSSSM-GGRRR e.g. 00000-123-4567893-42456)
-    elseif ($ProductId -match '^(\d{5})-(\d{3})-((\d{6})\d)-(\d{2})(\d{3})$') {
+    elseif ($ProductId -match '^([0-9]{5})-([0-9]{3})-(([0-9]{6})[0-9])-([0-9]{2})([0-9]{3})$') {
         $is2009 = $false
         $IsOem = $false
         $MPC = $matches[1]
@@ -227,7 +227,7 @@ else {
         Write-Color "Group ID must be between 0 and 999999." "BgRed"
         return
     }
-    if ($Algorithm -match "Pre-?2009|2005|980|986" -and (-not $MPC -or $MPC.Trim() -notmatch '^\d{5}$')) {
+    if ($Algorithm -match "Pre-?2009|2005|980|986" -and (-not $MPC -or $MPC.Trim() -notmatch '^[0-9]{5}$')) {
         Write-Color "MPC must be a 5-digit numeric string." "BgRed"
         return
     }

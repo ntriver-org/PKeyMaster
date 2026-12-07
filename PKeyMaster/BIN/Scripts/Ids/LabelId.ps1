@@ -90,7 +90,7 @@ else {
         Write-Color "Please provide -LabelId to decode." "BgRed"
         return
     }
-    if ($cleanLabelId -notmatch '^(\d{5})-(\d{3}-\d{3}-\d{3})$') {
+    if ($cleanLabelId -notmatch '^([0-9]{5})-([0-9]{3}-[0-9]{3}-[0-9]{3})$') {
         Write-Color "'$LabelId' is not a valid Label ID." "BgRed"
         return
     }
