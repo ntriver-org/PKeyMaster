@@ -4,10 +4,11 @@
 
 root = true
 
-[*.{ps1,cmd,py,csv,txt,xml,json}]
+[*.{ps1,psm1,psd1,cmd,py,csv,txt,json,sha256,html}]
 charset = utf-8
 end_of_line = crlf
 indent_style = space
+indent_size = 4
 insert_final_newline = true
 trim_trailing_whitespace = true
 
