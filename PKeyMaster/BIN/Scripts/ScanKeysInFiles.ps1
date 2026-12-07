@@ -96,6 +96,10 @@ function Invoke-FileKeyScan {
         $safeName = $fullPath -replace '[:\\/]', '-'
         $outPath = Join-Path $LogRoot "$safeName.txt"
         ($Keys -join "`r`n") | Out-File $outPath -Encoding UTF8
+        if ($isFolder) {
+            $allPath = Join-Path $LogRoot "_AllKeys.txt"
+            (@(('=' * 80), $fullPath, ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File $allPath -Encoding UTF8 -Append
+        }
         $Tracker.SavedFiles++
     }
 }
