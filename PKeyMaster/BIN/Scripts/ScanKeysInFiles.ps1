@@ -87,9 +87,13 @@ function Invoke-FileKeyScan {
     $Tracker.Total += $Keys.Count
 
     Write-Output "[$FilePath]"
+    $newKeys = @()
     foreach ($k in $Keys) {
         Write-Output $k
-        $Tracker.Unique[$k] = $true
+        if (-not $Tracker.Unique.ContainsKey($k)) {
+            $Tracker.Unique[$k] = $true
+            $newKeys += $k
+        }
     }
     Write-Output $lineSeparator
 
@@ -100,8 +104,8 @@ function Invoke-FileKeyScan {
         $outPath = Join-Path $LogRoot "$safeName.txt"
         ($Keys -join "`r`n") | Out-File $outPath -Encoding UTF8
         if ($isFolder) {
-            $allPath = Join-Path $LogRoot "_AllKeys.txt"
-            (@(('=' * 80), $fullPath, ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File $allPath -Encoding UTF8 -Append
+            (@(('=' * 80), $fullPath, ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File (Join-Path $LogRoot "_AllKeys.txt") -Encoding UTF8 -Append
+            if ($newKeys) { ($newKeys -join "`r`n") | Out-File (Join-Path $LogRoot "_UniqueKeys.txt") -Encoding UTF8 -Append }
         }
         $Tracker.SavedFiles++
     }
