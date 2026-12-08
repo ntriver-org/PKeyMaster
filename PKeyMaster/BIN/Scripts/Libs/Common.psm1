@@ -767,3 +767,60 @@ function Test-IidMod7([string]$IID) {
 }
 
 # ===============================================================================================================================
+# Output Markup & CSV Export Helpers
+# ===============================================================================================================================
+
+function Remove-OutputMarkup([string]$Line) {
+    if ($null -eq $Line) { return "" }
+    return ($Line -replace '\x1b\[[0-9;]*m', '' -replace '\[c:[^\]]+\]', '')
+}
+
+# ===============================================================================================================================
+
+function Add-OutputToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$CsvPath) {
+    # Parse "Key : Value" output lines into a CSV row.
+    # Write the header on first call.
+
+    $writeHeader = -not (Test-Path $CsvPath)
+    if ($writeHeader) {
+        $headerLine = ($Columns | ForEach-Object { '"{0}"' -f ($_ -replace '"', '""') }) -join ","
+        @("sep=,", $headerLine) | Out-File $CsvPath -Encoding UTF8
+    }
+
+    $obj = @{}
+    foreach ($col in $Columns) { $obj[$col] = "" }
+
+    foreach ($line in $OutputLines) {
+        $line = Remove-OutputMarkup $line
+        if ($line -match "^(.+?)\s*:\s*(.*)$") {
+            $key = $matches[1].Trim()
+            $val = $matches[2].Trim()
+
+            if ($obj.ContainsKey($key)) {
+                if ($obj[$key] -eq "") {
+                    $obj[$key] = $val
+                }
+                else {
+                    $obj[$key] += " | " + $val
+                }
+            }
+        }
+    }
+
+    $rowValues = @()
+    foreach ($col in $Columns) {
+        $val = $obj[$col]
+        if ($null -eq $val) { $val = "" }
+        $escaped = $val -replace '"', '""'
+        if ($val -match '^[0-9]{12,}$') {
+            $rowValues += '="{0}"' -f $escaped
+        }
+        else {
+            $rowValues += '"{0}"' -f $escaped
+        }
+    }
+    $rowLine = $rowValues -join ","
+    $rowLine | Out-File $CsvPath -Encoding UTF8 -Append
+}
+
+# ===============================================================================================================================

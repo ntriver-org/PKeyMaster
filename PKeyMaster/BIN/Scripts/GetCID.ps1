@@ -90,61 +90,6 @@ $visualApiScript = Join-Path $_scriptDir "GetCidVisualApi.ps1"
 # Helper functions
 # ===============================================================================================================================
 
-function Remove-OutputMarkup([string]$Line) {
-    if ($null -eq $Line) { return "" }
-    return ($Line -replace '\x1b\[[0-9;]*m', '' -replace '\[c:[^\]]+\]', '')
-}
-
-# ===============================================================================================================================
-
-function Add-IidToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$CsvPath) {
-    # Parse "Key : Value" output lines into a CSV row.
-    # Write the header on first call.
-
-    $writeHeader = -not (Test-Path $CsvPath)
-    if ($writeHeader) {
-        $headerLine = ($Columns | ForEach-Object { '"{0}"' -f ($_ -replace '"', '""') }) -join ","
-        @("sep=,", $headerLine) | Out-File $CsvPath -Encoding UTF8
-    }
-
-    $obj = @{}
-    foreach ($col in $Columns) { $obj[$col] = "" }
-
-    foreach ($line in $OutputLines) {
-        $line = Remove-OutputMarkup $line
-        if ($line -match "^(.+?)\s*:\s*(.*)$") {
-            $key = $matches[1].Trim()
-            $val = $matches[2].Trim()
-            
-            if ($obj.ContainsKey($key)) {
-                if ($obj[$key] -eq "") {
-                    $obj[$key] = $val
-                }
-                else {
-                    $obj[$key] += " | " + $val
-                }
-            }
-        }
-    }
-
-    $rowValues = @()
-    foreach ($col in $Columns) {
-        $val = $obj[$col]
-        if ($null -eq $val) { $val = "" }
-        $escaped = $val -replace '"', '""'
-        if ($val -match '^[0-9]{12,}$') {
-            $rowValues += '="{0}"' -f $escaped
-        }
-        else {
-            $rowValues += '"{0}"' -f $escaped
-        }
-    }
-    $rowLine = $rowValues -join ","
-    $rowLine | Out-File $CsvPath -Encoding UTF8 -Append
-}
-
-# ===============================================================================================================================
-
 function Get-IidFromText([string]$Text) {
     # Extract unique 50/54/63-digit IIDs per line (even embedded among other digits) passing Mod-7 verification.
     $found = @()
@@ -384,9 +329,9 @@ foreach ($iid in $iidsToCheck) {
             $cleanLines | Out-File $allTxt -Encoding UTF8 -Append
 
             # Write one CSV row per API used - VisualApi always, BatchApi only when it was a fallback
-            Add-IidToCsv $visualLines $csvCols $allCsv
+            Add-OutputToCsv $visualLines $csvCols $allCsv
             if ($batchObj) {
-                Add-IidToCsv $batchLines $csvCols $allCsv
+                Add-OutputToCsv $batchLines $csvCols $allCsv
             }
         }
     }
