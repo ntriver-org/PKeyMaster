@@ -157,7 +157,10 @@ function Show-PKeyMasterGui {
     $Script:CreatedBatchFiles = New-Object 'System.Collections.Generic.List[string]'
     $Script:TaskRunspaces = @{}
     $Script:ActiveTaskScopes = @{}
-    $Script:ActiveBatchCount = 0
+    $Script:InitializedIntroBoxes = @{}
+    $Script:RunningTasks = New-Object 'System.Collections.Generic.List[object]'
+    $Script:BatchState = @{ ActiveCount = 0 }
+    $Script:UiState = @{ IsClosing = $false }
     $Script:WarmupPipeline = $null
     $Script:WarmupAsyncResult = $null
 
@@ -334,7 +337,7 @@ function Show-PKeyMasterGui {
         param([string]$PathText)
 
         $trimmedPath = if ($PathText) { $PathText.Trim() } else { '' }
-        return ($trimmedPath -and $trimmedPath -ne $browsePlaceholder)
+        return [bool]($trimmedPath -and $trimmedPath -ne $browsePlaceholder)
     }
 
     # ===============================================================================================================================
@@ -409,8 +412,18 @@ if (Test-Path `$kc) {
             [object[]]$ControlsToDisable,
             [scriptblock]$Completed,
             [switch]$CollectObjects,
-            $CancelButton = $null
+            $CancelButton = $null,
+            [string]$PendingText = ''
         )
+
+        if ($Script:UiState.IsClosing) {
+            return
+        }
+
+        if ($OutputBox -and $Script:ActiveTaskScopes.ContainsKey($OutputBox)) {
+            Show-ErrorMessage -ErrorObject 'Another operation is already running. Please wait for it to finish.'
+            return
+        }
 
         $toolScriptPath = Resolve-ToolScriptPath -ScriptName $ScriptName
         if (-not $toolScriptPath) {
@@ -427,6 +440,13 @@ if (Test-Path `$kc) {
             $CancelButton = $null
         }
         $sleepPrevention = $setSleepPrevention
+        $batchState = $Script:BatchState
+        $uiState = $Script:UiState
+        $runningTasks = $Script:RunningTasks
+        $activeTaskScopes = $Script:ActiveTaskScopes
+        $initializedIntroBoxes = $Script:InitializedIntroBoxes
+        $updateClearButton = ${function:Update-ClearTabButtonState}
+        $origCancelText = if ($CancelButton) { $CancelButton.Text } else { $null }
 
         $setControlsEnabled = {
             param([bool]$Enabled)
@@ -438,192 +458,254 @@ if (Test-Path `$kc) {
             }
         }.GetNewClosure()
 
-        $activeTaskScopes = $Script:ActiveTaskScopes
-        $updateClearButton = ${function:Update-ClearTabButtonState}
+        $controlsDisabled = $false
+        $scopeRegistered = $false
+        $batchIncremented = $false
+        $powerShellPipeline = $null
+        $pollTimer = $null
+        $taskEntry = $null
 
-        & $setControlsEnabled $false
-        if ($OutputBox) {
-            $activeTaskScopes[$OutputBox] = $true
-            $OutputBox.Clear()
-        }
-        if ($updateClearButton) {
-            & $updateClearButton
-        }
-
-        $taskRunspace = Get-TaskRunspace $(if ($OutputBox) { $OutputBox } else { 'Default' })
-        $powerShellPipeline = [PowerShell]::Create()
-        $powerShellPipeline.Runspace = $taskRunspace
-        $textQueue = [System.Collections.Queue]::Synchronized((New-Object System.Collections.Queue))
-        $objectQueue = [System.Collections.Queue]::Synchronized((New-Object System.Collections.Queue))
-
-        $runner = {
-            param($ToolScriptPath, $ToolArguments, $TextQueue, $ObjectQueue, $ShouldCollectObjects)
-
-            if ($ShouldCollectObjects) {
-                & $ToolScriptPath @ToolArguments 2>&1 | ForEach-Object {
-                    $outputItem = $_
-                    $baseObject = if ($outputItem -is [System.Management.Automation.PSObject] -and $outputItem.BaseObject) {
-                        $outputItem.BaseObject
-                    }
-                    else {
-                        $outputItem
-                    }
-
-                    if ($baseObject -is [string] -or $outputItem -is [System.Management.Automation.ErrorRecord]) {
-                        $TextQueue.Enqueue([string]$outputItem)
-                    }
-                    elseif ($null -ne $outputItem) {
-                        $ObjectQueue.Enqueue($outputItem)
-                    }
-                }
+        try {
+            & $setControlsEnabled $false
+            $controlsDisabled = $true
+            if ($OutputBox) {
+                $activeTaskScopes[$OutputBox] = $true
+                $initializedIntroBoxes[$OutputBox] = $true
+                $scopeRegistered = $true
+                $OutputBox.Clear()
             }
-            else {
-                & $ToolScriptPath @ToolArguments 2>&1 | Out-String -Stream | ForEach-Object {
-                    $TextQueue.Enqueue($_)
-                }
+            if ($updateClearButton) {
+                & $updateClearButton
             }
-        }
 
-        [void]$powerShellPipeline.AddScript($runner.ToString())
-        [void]$powerShellPipeline.AddArgument($toolScriptPath)
-        [void]$powerShellPipeline.AddArgument($Arguments)
-        [void]$powerShellPipeline.AddArgument($textQueue)
-        [void]$powerShellPipeline.AddArgument($objectQueue)
-        [void]$powerShellPipeline.AddArgument([bool]$CollectObjects)
+            $taskRunspace = Get-TaskRunspace $(if ($OutputBox) { $OutputBox } else { 'Default' })
+            $powerShellPipeline = [PowerShell]::Create()
+            $powerShellPipeline.Runspace = $taskRunspace
+            $textQueue = [System.Collections.Queue]::Synchronized((New-Object System.Collections.Queue))
+            $objectQueue = [System.Collections.Queue]::Synchronized((New-Object System.Collections.Queue))
 
-        $asyncResult = $powerShellPipeline.BeginInvoke()
-        $origCancelText = if ($CancelButton) { $CancelButton.Text } else { $null }
-        $cancelState = @{ Cancelled = $false }
-        if ($CancelButton) {
-            $CancelButton.Text = 'Cancel'
-            $CancelButton.Enabled = $true
-            $CancelButton.Tag = {
-                if (-not $cancelState.Cancelled) {
-                    $cancelState.Cancelled = $true
-                    $CancelButton.Enabled = $false
-                    [void]$powerShellPipeline.BeginStop($null, $null)
-                }
-            }.GetNewClosure()
-        }
-        if ($isBatchTask) {
-            # Prevent computer from sleeping while any batch operation is active
-            $Script:ActiveBatchCount++
-            if ($Script:ActiveBatchCount -eq 1) {
-                & $sleepPrevention $true
-            }
-        }
-        $errorIndex = 0
-        $taskSucceeded = $false
-        $resultObjects = New-Object 'System.Collections.Generic.List[object]'
+            $runner = {
+                param($ToolScriptPath, $ToolArguments, $TextQueue, $ObjectQueue, $ShouldCollectObjects)
 
-        $addLines = ${function:Add-OutputLines}
-        $appendOutput = {
-            param([string[]]$Lines)
-            & $addLines -Box $OutputBox -Lines $Lines
-        }.GetNewClosure()
-
-        $pollTimer = New-Object System.Windows.Forms.Timer
-        $pollTimer.Interval = 100
-        $pollTimer.Add_Tick({
-                $queuedText = New-Object 'System.Collections.Generic.List[string]'
-                while ($textQueue.Count -gt 0 -and $queuedText.Count -lt 200) {
-                    [void]$queuedText.Add([string]$textQueue.Dequeue())
-                }
-                & $appendOutput $queuedText.ToArray()
-
-                while ($objectQueue.Count -gt 0) {
-                    [void]$resultObjects.Add($objectQueue.Dequeue())
-                }
-
-                $queuedErrors = New-Object 'System.Collections.Generic.List[string]'
-                while ($errorIndex -lt $powerShellPipeline.Streams.Error.Count -and $queuedErrors.Count -lt 200) {
-                    [void]$queuedErrors.Add($powerShellPipeline.Streams.Error[$errorIndex].ToString())
-                    $errorIndex++
-                }
-                & $appendOutput $queuedErrors.ToArray()
-
-                $isComplete = (
-                    $asyncResult.IsCompleted -and
-                    $textQueue.Count -eq 0 -and
-                    $objectQueue.Count -eq 0 -and
-                    $errorIndex -ge $powerShellPipeline.Streams.Error.Count
-                )
-
-                if ($isComplete) {
-                    $pollTimer.Stop()
-                    $pollTimer.Dispose()
-
-                    try {
-                        [void]$powerShellPipeline.EndInvoke($asyncResult)
-                        $taskSucceeded = $true
-                    }
-                    catch {
-                        if ($cancelState.Cancelled -or $_.Exception.InnerException -is [System.Management.Automation.PipelineStoppedException]) {
-                            & $appendOutput @('', '[c:White:DarkRed]The operation was canceled by the user.')
+                if ($ShouldCollectObjects) {
+                    & $ToolScriptPath @ToolArguments 2>&1 | ForEach-Object {
+                        $outputItem = $_
+                        $baseObject = if ($outputItem -is [System.Management.Automation.PSObject] -and $outputItem.BaseObject) {
+                            $outputItem.BaseObject
                         }
                         else {
-                            $message = if ($_.Exception.InnerException) {
-                                $_.Exception.InnerException.Message
-                            }
-                            else {
-                                $_.Exception.Message
-                            }
-                            if ($message -like '*pipeline is already running*') {
-                                $message = 'Another operation is already running. Please wait for it to finish.'
-                            }
-                            & $appendOutput @("[c:White:DarkRed]$message")
-                        }
-                    }
-                    finally {
-                        if ($isBatchTask) {
-                            $Script:ActiveBatchCount = [Math]::Max(0, $Script:ActiveBatchCount - 1)
-                            if ($Script:ActiveBatchCount -eq 0) {
-                                # Restore default computer sleep behavior
-                                & $sleepPrevention $false
-                            }
+                            $outputItem
                         }
 
-                        $powerShellPipeline.Dispose()
-
-                        if ($CancelButton) {
-                            $CancelButton.Tag = $null
-                            $CancelButton.Text = $origCancelText
+                        if ($baseObject -is [string] -or $outputItem -is [System.Management.Automation.ErrorRecord]) {
+                            $TextQueue.Enqueue([string]$outputItem)
                         }
-                        
-                        if ($OutputBox -and $OutputBox.Text -eq 'Checking, please wait...') {
-                            $OutputBox.Clear()
-                        }
-
-                        if ($OutputBox -and $OutputBox.TextLength -gt 0 -and -not $OutputBox.Text.EndsWith("`n")) {
-                            $OutputBox.AppendText([Environment]::NewLine)
-                            $OutputBox.ScrollToCaret()
-                        }
-
-                        & $setControlsEnabled $true
-                        if ($OutputBox) {
-                            $activeTaskScopes.Remove($OutputBox)
-                        }
-                        if ($updateClearButton) {
-                            & $updateClearButton
-                        }
-
-                        if ($Completed) {
-                            if ($CollectObjects) {
-                                if ($taskSucceeded) {
-                                    & $Completed $resultObjects.ToArray()
-                                }
-                                else {
-                                    & $Completed @()
-                                }
-                            }
-                            else {
-                                & $Completed
-                            }
+                        elseif ($null -ne $outputItem) {
+                            $ObjectQueue.Enqueue($outputItem)
                         }
                     }
                 }
-            }.GetNewClosure())
-        $pollTimer.Start()
+                else {
+                    & $ToolScriptPath @ToolArguments 2>&1 | Out-String -Stream | ForEach-Object {
+                        $TextQueue.Enqueue($_)
+                    }
+                }
+            }
+
+            [void]$powerShellPipeline.AddScript($runner.ToString())
+            [void]$powerShellPipeline.AddArgument($toolScriptPath)
+            [void]$powerShellPipeline.AddArgument($Arguments)
+            [void]$powerShellPipeline.AddArgument($textQueue)
+            [void]$powerShellPipeline.AddArgument($objectQueue)
+            [void]$powerShellPipeline.AddArgument([bool]$CollectObjects)
+
+            $asyncResult = $powerShellPipeline.BeginInvoke()
+            $cancelState = @{ Cancelled = $false }
+            if ($CancelButton) {
+                $CancelButton.Text = 'Cancel'
+                $CancelButton.Enabled = $true
+                $CancelButton.Tag = {
+                    if (-not $cancelState.Cancelled) {
+                        $cancelState.Cancelled = $true
+                        $CancelButton.Enabled = $false
+                        [void]$powerShellPipeline.BeginStop($null, $null)
+                    }
+                }.GetNewClosure()
+            }
+            if ($isBatchTask) {
+                # Prevent computer from sleeping while any batch operation is active
+                $batchState.ActiveCount++
+                $batchIncremented = $true
+                if ($batchState.ActiveCount -eq 1) {
+                    & $sleepPrevention $true
+                }
+            }
+            $errorIndex = 0
+            $taskSucceeded = $false
+            $resultObjects = New-Object 'System.Collections.Generic.List[object]'
+
+            $addLines = ${function:Add-OutputLines}
+            $appendOutput = {
+                param([string[]]$Lines)
+                & $addLines -Box $OutputBox -Lines $Lines
+            }.GetNewClosure()
+
+            $pollTimer = New-Object System.Windows.Forms.Timer
+            $pollTimer.Interval = 100
+            $taskEntry = @{
+                Pipeline = $powerShellPipeline
+                Timer    = $pollTimer
+            }
+            $pollTimer.Add_Tick({
+                    if ($uiState.IsClosing) {
+                        $pollTimer.Stop()
+                        $pollTimer.Dispose()
+                        if ($taskEntry) {
+                            [void]$runningTasks.Remove($taskEntry)
+                        }
+                        return
+                    }
+
+                    $queuedText = New-Object 'System.Collections.Generic.List[string]'
+                    while ($textQueue.Count -gt 0 -and $queuedText.Count -lt 200) {
+                        [void]$queuedText.Add([string]$textQueue.Dequeue())
+                    }
+                    & $appendOutput $queuedText.ToArray()
+
+                    while ($objectQueue.Count -gt 0) {
+                        [void]$resultObjects.Add($objectQueue.Dequeue())
+                    }
+
+                    $queuedErrors = New-Object 'System.Collections.Generic.List[string]'
+                    while ($errorIndex -lt $powerShellPipeline.Streams.Error.Count -and $queuedErrors.Count -lt 200) {
+                        [void]$queuedErrors.Add($powerShellPipeline.Streams.Error[$errorIndex].ToString())
+                        $errorIndex++
+                    }
+                    & $appendOutput $queuedErrors.ToArray()
+
+                    $isComplete = (
+                        $asyncResult.IsCompleted -and
+                        $textQueue.Count -eq 0 -and
+                        $objectQueue.Count -eq 0 -and
+                        $errorIndex -ge $powerShellPipeline.Streams.Error.Count
+                    )
+
+                    if ($isComplete) {
+                        $pollTimer.Stop()
+                        $pollTimer.Dispose()
+
+                        try {
+                            [void]$powerShellPipeline.EndInvoke($asyncResult)
+                            $taskSucceeded = $true
+                        }
+                        catch {
+                            if ($cancelState.Cancelled -or $_.Exception.InnerException -is [System.Management.Automation.PipelineStoppedException]) {
+                                & $appendOutput @('', '[c:White:DarkRed]The operation was canceled by the user.')
+                            }
+                            else {
+                                $message = if ($_.Exception.InnerException) {
+                                    $_.Exception.InnerException.Message
+                                }
+                                else {
+                                    $_.Exception.Message
+                                }
+                                if ($message -like '*pipeline is already running*') {
+                                    $message = 'Another operation is already running. Please wait for it to finish.'
+                                }
+                                & $appendOutput @("[c:White:DarkRed]$message")
+                            }
+                        }
+                        finally {
+                            if ($taskEntry) {
+                                [void]$runningTasks.Remove($taskEntry)
+                            }
+                            if ($isBatchTask) {
+                                $batchState.ActiveCount = [Math]::Max(0, $batchState.ActiveCount - 1)
+                                if ($batchState.ActiveCount -eq 0) {
+                                    # Restore default computer sleep behavior
+                                    & $sleepPrevention $false
+                                }
+                            }
+
+                            $powerShellPipeline.Dispose()
+
+                            if ($CancelButton) {
+                                $CancelButton.Tag = $null
+                                $CancelButton.Text = $origCancelText
+                            }
+
+                            if ($OutputBox -and $PendingText -and $OutputBox.Text -eq $PendingText) {
+                                $OutputBox.Clear()
+                            }
+
+                            if ($OutputBox -and $OutputBox.TextLength -gt 0 -and -not $OutputBox.Text.EndsWith("`n")) {
+                                $OutputBox.AppendText([Environment]::NewLine)
+                                $OutputBox.ScrollToCaret()
+                            }
+
+                            & $setControlsEnabled $true
+                            if ($OutputBox) {
+                                $activeTaskScopes.Remove($OutputBox)
+                            }
+                            if ($updateClearButton) {
+                                & $updateClearButton
+                            }
+
+                            if ($Completed) {
+                                if ($CollectObjects) {
+                                    if ($taskSucceeded) {
+                                        & $Completed $resultObjects.ToArray()
+                                    }
+                                    else {
+                                        & $Completed @()
+                                    }
+                                }
+                                else {
+                                    & $Completed
+                                }
+                            }
+                        }
+                    }
+                }.GetNewClosure())
+            [void]$runningTasks.Add($taskEntry)
+            if ($OutputBox -and $PendingText) {
+                $OutputBox.Text = $PendingText
+            }
+            $pollTimer.Start()
+        }
+        catch {
+            if ($taskEntry) {
+                [void]$runningTasks.Remove($taskEntry)
+            }
+            if ($pollTimer) {
+                try { $pollTimer.Stop() } catch { }
+                try { $pollTimer.Dispose() } catch { }
+            }
+            if ($powerShellPipeline) {
+                try { $powerShellPipeline.Stop() } catch { }
+                try { $powerShellPipeline.Dispose() } catch { }
+            }
+            if ($batchIncremented) {
+                $batchState.ActiveCount = [Math]::Max(0, $batchState.ActiveCount - 1)
+                if ($batchState.ActiveCount -eq 0) {
+                    & $sleepPrevention $false
+                }
+            }
+            if ($CancelButton) {
+                $CancelButton.Tag = $null
+                $CancelButton.Text = $origCancelText
+            }
+            if ($controlsDisabled) {
+                & $setControlsEnabled $true
+            }
+            if ($scopeRegistered -and $OutputBox) {
+                $activeTaskScopes.Remove($OutputBox)
+            }
+            if ($updateClearButton) {
+                & $updateClearButton
+            }
+            throw
+        }
     }
 
     # ===============================================================================================================================
@@ -1067,6 +1149,7 @@ if (Test-Path `$kc) {
             [string]$Text
         )
 
+        $Script:InitializedIntroBoxes[$OutputBox] = $true
         $OutputBox.Clear()
         Add-OutputLines -Box $OutputBox -Lines ($Text -split "`r?`n")
 
@@ -1364,6 +1447,7 @@ if (Test-Path `$kc) {
     $mainWindow.KeyPreview = $true
     $mainWindow.BackColor = [System.Drawing.SystemColors]::Control
     $mainWindow.AutoScaleMode = 'None'
+    $mainWindow.SuspendLayout()
 
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen
     if ($screen -and $screen.WorkingArea.Height -gt 0) {
@@ -1647,6 +1731,7 @@ if (Test-Path `$kc) {
 
     $mainWindow.Controls.Add($mainTabControl)
     $mainWindow.Controls.Add($topNavPanel)
+    $mainWindow.ResumeLayout($false)
 
     $tabOutputMap = @{
         $keyCheckerTabPage = $keyCheckerOutputBox
@@ -1976,7 +2061,7 @@ if (Test-Path `$kc) {
         $confirmedText = Show-ItemReviewPrompt -InitialText $Text
         if ($confirmedText -and $confirmedText.Trim() -ne '') {
             $tempFile = Join-Path "$env:SystemRoot\Temp" "PKeyMaster_Batch_$(Get-Random).txt"
-            [System.IO.File]::WriteAllText($tempFile, $confirmedText, (New-Object System.Text.UTF8Encoding($false)))
+            $confirmedText | Out-File $tempFile -Encoding UTF8
             $Script:CreatedBatchFiles.Add($tempFile)
             return $tempFile
         }
@@ -2061,21 +2146,14 @@ if (Test-Path `$kc) {
     # Form event handlers
     # ===============================================================================================================================
 
-    $mainWindow.Add_Shown({
-            Update-Layout
+    $mainWindow.Add_Load({
+            $mainWindow.PerformLayout()
             Update-ProfileList -TargetMode 'Automatic'
-            Restore-IntroText
+            Restore-IntroText -TargetOutputBox $keyCheckerOutputBox
             Update-ClearTabButtonState
-            Start-WarmupTask
-            if ($Launcher) {
-                try {
-                    $p = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*PKeyMaster-Launcher' } | Select-Object -First 1
-                    if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero -and $Script:NativeUiMethods) {
-                        [void]$Script:NativeUiMethods::ShowWindow($p.MainWindowHandle, 7)
-                    }
-                }
-                catch { }
-            }
+        })
+    $mainWindow.Add_Shown({
+            $mainWindow.Update()
             [void]$mainWindow.BeginInvoke([System.Windows.Forms.MethodInvoker] {
                     try {
                         $mainWindow.TopMost = $true
@@ -2084,17 +2162,50 @@ if (Test-Path `$kc) {
                     }
                     catch { }
                     [void]$keyTextBox.Focus()
+                    Start-WarmupTask
+                    if ($Launcher) {
+                        try {
+                            $p = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*PKeyMaster-Launcher' } | Select-Object -First 1
+                            if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero -and $Script:NativeUiMethods) {
+                                [void]$Script:NativeUiMethods::ShowWindow($p.MainWindowHandle, 7)
+                            }
+                        }
+                        catch { }
+                    }
                 })
         })
     $mainWindow.Add_Resize({
             Update-Layout
         })
     $mainTabControl.Add_SelectedIndexChanged({
+            if ($mainTabControl.SelectedIndex -ge 0 -and $mainTabControl.SelectedIndex -lt $tabStripPanel.Controls.Count) {
+                $tabStripPanel.Controls[$mainTabControl.SelectedIndex].Checked = $true
+            }
+            $selectedTab = $mainTabControl.SelectedTab
+            $selectedOutputBox = if ($selectedTab) { $tabOutputMap[$selectedTab] } else { $null }
+            if ($selectedOutputBox -and -not $Script:InitializedIntroBoxes.ContainsKey($selectedOutputBox) -and -not $Script:ActiveTaskScopes.ContainsKey($selectedOutputBox) -and $selectedOutputBox.TextLength -eq 0) {
+                Restore-IntroText -TargetOutputBox $selectedOutputBox
+            }
             Update-Layout
             Update-ClearTabButtonState
         })
+    $mainWindow.Add_FormClosing({
+            $Script:UiState.IsClosing = $true
+            foreach ($task in $Script:RunningTasks.ToArray()) {
+                if ($task.Timer) {
+                    try { $task.Timer.Stop() } catch { }
+                    try { $task.Timer.Dispose() } catch { }
+                }
+                if ($task.Pipeline) {
+                    try { [void]$task.Pipeline.BeginStop($null, $null) } catch { }
+                }
+            }
+        })
     $mainWindow.Add_KeyDown({
             if ($_.KeyCode -eq 'Enter' -and -not $_.Alt -and -not $_.Control) {
+                if ($profileComboBox.DroppedDown -or $installedProductsComboBox.DroppedDown) {
+                    return
+                }
                 if ($mainTabControl.SelectedTab -eq $iidCidTabPage -and $getCidButton.Enabled -and $null -eq $getCidButton.Tag) {
                     $getCidButton.PerformClick()
                     $_.SuppressKeyPress = $true
@@ -2161,6 +2272,8 @@ if (Test-Path `$kc) {
                         Update-ProfileList -TargetMode 'Custom' -TargetPath $profileState['CustomPath']
                     }
                     elseif ($profileState['CustomPath']) {
+                        $profileState['LastMode'] = 'Custom'
+                        $profileState['LastPath'] = $profileState['CustomPath']
                         return
                     }
                     else {
@@ -2225,8 +2338,7 @@ if (Test-Path `$kc) {
                     $keyLogsCheckBox,
                     $checkKeyButton
                 )
-                Start-ToolTask -ScriptName 'KeyChecker.ps1' -Arguments $arguments -OutputBox $keyCheckerOutputBox -ControlsToDisable $keyCheckerControls -Completed $null -CancelButton $checkKeyButton
-                $keyCheckerOutputBox.Text = 'Checking, please wait...'
+                Start-ToolTask -ScriptName 'KeyChecker.ps1' -Arguments $arguments -OutputBox $keyCheckerOutputBox -ControlsToDisable $keyCheckerControls -Completed $null -CancelButton $checkKeyButton -PendingText 'Checking, please wait...'
             }
         })
 
@@ -2257,7 +2369,8 @@ if (Test-Path `$kc) {
         $getCidButton,
         $populateInstalledProductsButton,
         $installedProductsComboBox,
-        $installedProductLogsCheckBox
+        $installedProductLogsCheckBox,
+        $depositCidButton
     )
 
     $getCidButton.Add_Click({
@@ -2275,8 +2388,7 @@ if (Test-Path `$kc) {
                     $arguments['ExportLogs'] = $true
                 }
 
-                Start-ToolTask -ScriptName 'GetCID.ps1' -Arguments $arguments -OutputBox $iidCidOutputBox -ControlsToDisable $iidCidTaskControls -Completed { Update-DepositCidState } -CancelButton $getCidButton
-                $iidCidOutputBox.Text = 'Checking, please wait...'
+                Start-ToolTask -ScriptName 'GetCID.ps1' -Arguments $arguments -OutputBox $iidCidOutputBox -ControlsToDisable $iidCidTaskControls -Completed { Update-DepositCidState } -CancelButton $getCidButton -PendingText 'Checking, please wait...'
             }
         })
 
@@ -2349,8 +2461,7 @@ if (Test-Path `$kc) {
             $arguments['GetProductDetails'] = $true
         }
 
-        Start-ToolTask -ScriptName $ScriptName -Arguments $arguments -OutputBox $idCheckerOutputBox -ControlsToDisable $idCheckerTaskControls -Completed $null
-        $idCheckerOutputBox.Text = 'Checking, please wait...'
+        Start-ToolTask -ScriptName $ScriptName -Arguments $arguments -OutputBox $idCheckerOutputBox -ControlsToDisable $idCheckerTaskControls -Completed $null -PendingText 'Checking, please wait...'
     }
 
     $checkActConfigIdButton.Add_Click({
@@ -2485,7 +2596,7 @@ if (Test-Path `$kc) {
                 else {
                     $dialog.Filter = 'All files (*.*)|*.*'
                 }
-                $dialog.InitialDirectory = 'C:\Windows\System32'
+                $dialog.InitialDirectory = "$env:SystemRoot\System32"
                 if ((Show-OwnedDialog -Dialog $dialog -OwnerWindow $mainWindow) -eq [System.Windows.Forms.DialogResult]::OK) {
                     $scanFileTextBox.Text = [System.IO.Path]::GetFullPath($dialog.FileName)
                     $scanFolderTextBox.Text = $browsePlaceholder
@@ -2494,7 +2605,7 @@ if (Test-Path `$kc) {
         })
     $scanFolderTextBox.Add_MouseDown({
             Invoke-UiAction {
-                $selectedPath = Select-FolderDialog -Title 'Select a folder to scan for product keys' -InitialDirectory 'C:\Windows\System32' -OwnerWindow $mainWindow
+                $selectedPath = Select-FolderDialog -Title 'Select a folder to scan for product keys' -InitialDirectory "$env:SystemRoot\System32" -OwnerWindow $mainWindow
                 if ($selectedPath) {
                     $scanFolderTextBox.Text = $selectedPath
                     $scanFileTextBox.Text = $browsePlaceholder
@@ -2546,7 +2657,7 @@ if (Test-Path `$kc) {
                     $scriptName = 'ScanKeysInDPID.ps1'
                 }
 
-                Start-ToolTask -ScriptName $scriptName -Arguments $arguments -OutputBox $scanKeysOutputBox -ControlsToDisable $scanTaskControls -Completed $updateScanModeUi -CancelButton $scanButton
+                Start-ToolTask -ScriptName $scriptName -Arguments $arguments -OutputBox $scanKeysOutputBox -ControlsToDisable $scanTaskControls -Completed $null -CancelButton $scanButton
             }
         })
 
@@ -2605,8 +2716,21 @@ if (Test-Path `$kc) {
         $mainWindow.ShowDialog() | Out-Null
     }
     finally {
+        $Script:UiState.IsClosing = $true
         # Restore default computer sleep behavior on application exit
         & $setSleepPrevention $false
+        $Script:BatchState.ActiveCount = 0
+        foreach ($task in $Script:RunningTasks.ToArray()) {
+            if ($task.Timer) {
+                try { $task.Timer.Stop() } catch { }
+                try { $task.Timer.Dispose() } catch { }
+            }
+            if ($task.Pipeline) {
+                try { $task.Pipeline.Stop() } catch { }
+                try { $task.Pipeline.Dispose() } catch { }
+            }
+        }
+        $Script:RunningTasks.Clear()
         if ($Script:WarmupPipeline) {
             try { $Script:WarmupPipeline.Stop() } catch { }
             try { $Script:WarmupPipeline.Dispose() } catch { }
