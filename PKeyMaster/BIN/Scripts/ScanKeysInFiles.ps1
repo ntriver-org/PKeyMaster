@@ -87,7 +87,10 @@ function Invoke-FileKeyScan {
     $Tracker.Total += $Keys.Count
 
     Write-Output "[$FilePath]"
-    foreach ($k in $Keys) { Write-Output $k }
+    foreach ($k in $Keys) {
+        Write-Output $k
+        $Tracker.Unique[$k] = $true
+    }
     Write-Output $lineSeparator
 
     if ($Logs -and $LogRoot) {
@@ -115,6 +118,7 @@ $tracker = @{
     Total      = 0
     Files      = 0
     SavedFiles = 0
+    Unique     = @{}
 }
 $logRoot = if ($Logs) {
     Join-Path ([Environment]::GetFolderPath("Desktop")) ("PKeyMaster-Logs\ScanKeys\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss_fff"))
@@ -204,6 +208,7 @@ else {
     Write-Output ($f -f "Files scanned", $fileCount)
     Write-Output ($f -f "Files with keys", $tracker.Files)
     Write-Output ($f -f "Total keys", $tracker.Total)
+    Write-Output ($f -f "Unique keys", $tracker.Unique.Count)
     Write-Output ($f -f "Time", ("{0:N3} s" -f $sw.Elapsed.TotalSeconds))
 }
 
