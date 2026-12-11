@@ -83,11 +83,16 @@ if ($KeyUpper.Length -eq 11 -and $KeyUpper[3] -eq '-') {
             }
         }
         
-        # Office 95 Retail, Office 98 Retail (Mac), Office 2001 Retail (Mac)
+        # Office 95 Retail
         if (Test-IsNumeric $first) {
             $MatchedProducts += "Office 95 Retail"
-            $MatchedProducts += "Office 98 Retail (Mac)"
-            $MatchedProducts += "Office 2001 Retail (Mac)"
+
+            # Office 98 Retail (Mac), Office 2001 Retail (Mac)
+            $secondLastDigit = [int][string]$second[6]
+            if ($secondLastDigit -ge 1 -and $secondLastDigit -le 7) {
+                $MatchedProducts += "Office 98 Retail (Mac)"
+                $MatchedProducts += "Office 2001 Retail (Mac)"
+            }
         }
     }
 
@@ -156,6 +161,12 @@ elseif ($KeyUpper.Length -eq 23 -and $KeyUpper.Substring(5, 5) -eq '-OEM-') {
         
         # Office 97 OEM
         $MatchedProducts += "Office 97 OEM"
+
+        # Office 98 OEM (Mac), Office 2001 OEM (Mac)
+        if ($thirdValidLast) {
+            $MatchedProducts += "Office 98 OEM (Mac)"
+            $MatchedProducts += "Office 2001 OEM (Mac)"
+        }
     }
 }
 
