@@ -120,7 +120,7 @@ $pre98Script = Join-Path $_scriptDir "KeyCheckerPre98.ps1"
 # CSV column definitions
 # ===============================================================================================================================
 
-$colsPre98 = @("Product Key", "Result", "Product Match", "Query Time")
+$colsPre98 = @("Product Key", "Result", "Product Match", "MPC", "Channel ID", "Sequence", "Product ID", "Query Time")
 
 $colsPidGenX = @(
     "Product Key", "Profile", "Result", "Randomized PID",

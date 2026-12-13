@@ -31,142 +31,133 @@ if (-not $scriptDir) { $scriptDir = "." }
 Import-Module "$scriptDir\Libs\Common.psm1"
 
 # ===============================================================================================================================
-
-# ===============================================================================================================================
 # Helper functions
 # ===============================================================================================================================
 
-function Get-DigitSum([string]$str) {
-    # Sum of all digits in the string. Returns -1 if any non-digit found.
+function Test-Mod7Sequence([string]$Sequence7) {
+    if ($Sequence7.Length -ne 7) { return $false }
     $sum = 0
-    foreach ($c in $str.ToCharArray()) {
-        if ([int]$c -lt 48 -or [int]$c -gt 57) { return -1 }
+    foreach ($c in $Sequence7.ToCharArray()) {
+        if ([int]$c -lt 48 -or [int]$c -gt 57) { return $false }
         $sum += [int]$c - 48
     }
-    return $sum
+    return (($sum % 7) -eq 0)
 }
 
 # ===============================================================================================================================
 
-function Test-IsNumeric([string]$str) {
-    # True if the string contains only digits.
-    return ($str -match '^[0-9]+$')
+function New-Pre98ProductId {
+    param(
+        [Parameter(Mandatory = $true)][string]$ChannelId,
+        [Parameter(Mandatory = $true)][string]$Sequence7,
+        [string]$MPC = "00000"
+    )
+
+    $randomPart = "{0:D5}" -f (Get-Random -Minimum 10000 -Maximum 100000)
+    return "{0}-{1}-{2}-{3}" -f $MPC, $ChannelId, $Sequence7, $randomPart
 }
 
 # ===============================================================================================================================
-# Key validation
-# ===============================================================================================================================
 
-$MatchedProducts = @()
-
-$KeyUpper = $Key.ToUpper()
-
-if ($KeyUpper.Length -eq 11 -and $KeyUpper[3] -eq '-') {
-    # 10-digit CD Retail Key (format: XXX-XXXXXXX)
-    $first = $KeyUpper.Substring(0, 3)
-    $second = $KeyUpper.Substring(4, 7)
-    
-    $sum = Get-DigitSum $second
-    if ($sum -ne -1 -and ($sum % 7) -eq 0) {
-        $blacklisted = @('333', '444', '555', '666', '777', '888', '999')
-        
-        # Windows 95 Retail
-        if ($blacklisted -notcontains $first) {
-            $MatchedProducts += "Windows 95 Retail"
-        }
-        
-        # Windows NT 4.0 Retail: first part must be numeric, not blacklisted, last digit of second part must not be 0, 8, or 9
-        if ((Test-IsNumeric $first) -and ($blacklisted -notcontains $first)) {
-            $lastDigit = [int][string]$second[6]
-            if ($lastDigit -ne 0 -and $lastDigit -ne 8 -and $lastDigit -ne 9) {
-                $MatchedProducts += "Windows NT 4.0 Retail"
-            }
-        }
-        
-        # Office 95 Retail
-        if (Test-IsNumeric $first) {
-            $MatchedProducts += "Office 95 Retail"
-
-            # Office 98 Retail (Mac), Office 2001 Retail (Mac)
-            $secondLastDigit = [int][string]$second[6]
-            if ($secondLastDigit -ge 1 -and $secondLastDigit -le 7) {
-                $MatchedProducts += "Office 98 Retail (Mac)"
-                $MatchedProducts += "Office 2001 Retail (Mac)"
-            }
-        }
+function Resolve-Pre98Key([string]$NormalizedKey) {
+    $result = @{
+        MPC             = $null
+        ChannelId       = $null
+        Sequence        = $null
+        Sequence7       = $null
+        MatchedProducts = @()
     }
 
-}
-elseif ($KeyUpper.Length -eq 12 -and $KeyUpper[4] -eq '-') {
-    # 11-digit CD Retail Key (format: XXXX-XXXXXXX)
-    $first = $KeyUpper.Substring(0, 4)
-    $second = $KeyUpper.Substring(5, 7)
-    
-    $firstIsNumeric = Test-IsNumeric $first
-    if ($firstIsNumeric) {
-        # The 4th digit must be (3rd digit + 1) or (3rd digit + 2) mod 10
-        $thirdDigit = [int][string]$first[2]
-        $lastDigit = [int][string]$first[3]
-        $valid1 = ($thirdDigit + 1) % 10
-        $valid2 = ($thirdDigit + 2) % 10
-        
-        if ($lastDigit -eq $valid1 -or $lastDigit -eq $valid2) {
-            $sum = Get-DigitSum $second
-            if ($sum -ne -1 -and ($sum % 7) -eq 0) {
-                # Office 97 Retail
-                $MatchedProducts += "Office 97 Retail"
+    # 10-digit Retail Key (XXX-XXXXXXX)
+    if ($NormalizedKey -match '^(.{3})-([0-9]{7})$') {
+        $channelId = $matches[1]
+        $sequence7 = $matches[2]
+        if (-not (Test-Mod7Sequence $sequence7)) { return $result }
+
+        $result.ChannelId = $channelId
+        $result.Sequence = $sequence7.Substring(0, 6)
+        $result.Sequence7 = $sequence7
+
+        $isNumericChannel = ($channelId -match '^[0-9]{3}$')
+        $isBlacklisted = (@('333', '444', '555', '666', '777', '888', '999') -contains $channelId)
+        $lastDigit = [int][string]$sequence7[6]
+        $validLast1To7 = ($lastDigit -ge 1 -and $lastDigit -le 7)
+
+        if (-not $isBlacklisted) {
+            $result.MatchedProducts += "Windows 95 (Retail)"
+            if ($isNumericChannel -and $validLast1To7) {
+                $result.MatchedProducts += "Windows NT 4.0 (Retail)"
             }
         }
+        if ($isNumericChannel) {
+            $result.MatchedProducts += "Office 95 (Retail)"
+            if ($validLast1To7) {
+                $result.MatchedProducts += "Office 98 (Mac) (Retail)"
+                $result.MatchedProducts += "Office 2001 (Mac) (Retail)"
+            }
+        }
+        return $result
     }
 
-}
-elseif ($KeyUpper.Length -eq 23 -and $KeyUpper.Substring(5, 5) -eq '-OEM-') {
-    # OEM Key (format: XXXXX-OEM-XXXXXXX-XXXXX)
-    $first = $KeyUpper.Substring(0, 5)
-    $third = $KeyUpper.Substring(10, 7)
-    $fourth = $KeyUpper.Substring(18, 5)
-    
-    $isFirstNumeric = Test-IsNumeric $first
-    $thirdSum = Get-DigitSum $third
-    $isThirdMod7 = ($thirdSum -ne -1 -and ($thirdSum % 7) -eq 0)
-    $isFourthNumeric = Test-IsNumeric $fourth
-    
-    if ($isFirstNumeric -and $isThirdMod7 -and $isFourthNumeric) {
-        # Parse Julian date and year from the first segment (DDDYY)
-        $julian = [int]$first.Substring(0, 3)
-        $year = $first.Substring(3, 2)
-        
-        $thirdStarts0 = ($third[0] -eq '0')
-        $thirdLastDigit = [int][string]$third[6]
-        $thirdValidLast = ($thirdLastDigit -ne 0 -and $thirdLastDigit -ne 8 -and $thirdLastDigit -ne 9)
-        
-        # Windows 95 OEM
-        if ($julian -ge 1 -and $julian -le 366) {
-            $valid95Years = @('95', '96', '97', '98', '99', '00', '01', '02')
-            if (($valid95Years -contains $year) -and $thirdStarts0 -and $thirdValidLast) {
-                $MatchedProducts += "Windows 95 OEM"
-            }
+    # 11-digit Retail Key (XXXX-XXXXXXX)
+    if ($NormalizedKey -match '^([0-9]{4})-([0-9]{7})$') {
+        $prefix = $matches[1]
+        $sequence7 = $matches[2]
+        $digitDiff = ([int][string]$prefix[3] - [int][string]$prefix[2] + 10) % 10
+        if (($digitDiff -eq 1 -or $digitDiff -eq 2) -and (Test-Mod7Sequence $sequence7)) {
+            $result.ChannelId = $prefix.Substring(0, 3)
+            $result.Sequence = $sequence7.Substring(0, 6)
+            $result.Sequence7 = $sequence7
+            $result.MatchedProducts += "Office 97 (Retail)"
         }
-        
-        # Windows NT 4.0 OEM
-        if ($julian -ge 1 -and $julian -le 366) {
-            $validNTYears = @('95', '96', '97', '98', '99', '00', '01', '02', '03')
-            if (($validNTYears -contains $year) -and $thirdStarts0 -and $thirdValidLast) {
-                $MatchedProducts += "Windows NT 4.0 OEM"
-            }
-        }
-        
-        # Office 95 OEM
-        $MatchedProducts += "Office 95 OEM"
-        
-        # Office 97 OEM
-        $MatchedProducts += "Office 97 OEM"
+        return $result
+    }
 
-        # Office 98 OEM (Mac), Office 2001 OEM (Mac)
-        if ($thirdValidLast) {
-            $MatchedProducts += "Office 98 OEM (Mac)"
-            $MatchedProducts += "Office 2001 OEM (Mac)"
+    # 23-character OEM Key (XXXXX-OEM-XXXXXXX-XXXXX)
+    if ($NormalizedKey -match '^([0-9]{5})-OEM-([0-9]{7})-[0-9]{5}$') {
+        $mpc = $matches[1]
+        $sequence7 = $matches[2]
+        if (-not (Test-Mod7Sequence $sequence7)) { return $result }
+
+        $result.MPC = $mpc
+        $result.Sequence = $sequence7.Substring(0, 6)
+
+        $julian = [int]$mpc.Substring(0, 3)
+        $year = [int]$mpc.Substring(3, 2)
+        $lastDigit = [int][string]$sequence7[6]
+        $validLast1To7 = ($lastDigit -ge 1 -and $lastDigit -le 7)
+        $validOsSequence = ($sequence7[0] -eq '0' -and $validLast1To7)
+
+        if ($julian -ge 1 -and $julian -le 366 -and $validOsSequence) {
+            if ($year -ge 95 -or $year -le 2) { $result.MatchedProducts += "Windows 95 (OEM)" }
+            if ($year -ge 95 -or $year -le 3) { $result.MatchedProducts += "Windows NT 4.0 (OEM)" }
         }
+        $result.MatchedProducts += "Office 95 (OEM)"
+        $result.MatchedProducts += "Office 97 (OEM)"
+        if ($validLast1To7) {
+            $result.MatchedProducts += "Office 98 (Mac) (OEM)"
+            $result.MatchedProducts += "Office 2001 (Mac) (OEM)"
+        }
+        return $result
+    }
+
+    return $result
+}
+
+# ===============================================================================================================================
+# Key validation & Product ID resolution
+# ===============================================================================================================================
+
+$normalizedKey = $Key.ToUpper()
+$parsed = Resolve-Pre98Key $normalizedKey
+
+$productId = $null
+if ($parsed.MatchedProducts.Count -gt 0) {
+    $productId = if ($normalizedKey -match '-OEM-') {
+        $normalizedKey
+    }
+    else {
+        New-Pre98ProductId -ChannelId $parsed.ChannelId -Sequence7 $parsed.Sequence7
     }
 }
 
@@ -179,10 +170,16 @@ $f = "{0,-18}: {1}"
 Write-Output ""
 Write-Output ($f -f "Product Key", $Key)
 
-if ($MatchedProducts.Count -gt 0) {
-    foreach ($prod in $MatchedProducts) {
+if ($parsed.MatchedProducts.Count -gt 0) {
+    foreach ($prod in $parsed.MatchedProducts) {
         Write-Color ($f -f "Product Match", $prod) "BgGreen"
     }
+
+    Write-Output ""
+    if ($null -ne $parsed.MPC) { Write-Output ($f -f "MPC", $parsed.MPC) }
+    if ($null -ne $parsed.ChannelId) { Write-Output ($f -f "Channel ID", $parsed.ChannelId) }
+    if ($null -ne $parsed.Sequence) { Write-Output ($f -f "Sequence", $parsed.Sequence) }
+    if ($null -ne $productId) { Write-Output ($f -f "Product ID", $productId) }
 }
 else {
     Write-Color ($f -f "Result", "Invalid") "BgRed"
