@@ -1222,7 +1222,7 @@ if (Test-Path `$kc) {
         "`r`n [c:Gainsboro:-]Enter an ID above and click the corresponding button.`r`n"
         & $restoreBox $idCheckerOutputBox $idCheckerText
 
-        $readerText = "[c:White:#2B6CB0] PKeyConfig Catalog Reader `r`n" +
+        $readerText = "[c:White:#2B6CB0] PKeyConfig Reader `r`n" +
         "`r`n [c:Gainsboro:-]Extracts metadata from .xrm-ms, .xml, and .xrm catalogs.`r`n" +
         "`r`n[c:White:#2B6CB0] Features: " +
         "`r`n  [c:White:-]Batch Export     [c:Gainsboro:-]- Processes files or directories." +
@@ -1232,7 +1232,7 @@ if (Test-Path `$kc) {
         "`r`n [c:Gainsboro:-]Select a source path and click Export CSV or Export Merged CSV to begin.`r`n"
         & $restoreBox $readerOutputBox $readerText
 
-        $scanKeysText = "[c:White:#2B6CB0] System & File Scanner `r`n" +
+        $scanKeysText = "[c:White:#2B6CB0] Key Scanner `r`n" +
         "`r`n [c:Gainsboro:-]Scans files or the system for license metadata.`r`n" +
         "`r`n[c:White:#2B6CB0] Available Scanner Actions: " +
         "`r`n  [c:White:-]Scan Files     [c:Gainsboro:-]- Searches for 5x5 keys, SPP trusted stores (TS), and DPID blobs." +

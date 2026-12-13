@@ -207,7 +207,34 @@ function Resolve-KeyRoute([string]$Key, [string]$Mode) {
     $result = ""
 
     if ($keyFormat -eq "Invalid") {
-        $result = "Invalid key format"
+        $stripped = $normalizedKey -replace '[^A-Z0-9]', ''
+        if ($stripped.Length -eq 25) {
+            $badOrder = @()
+            $badPos = @{}
+            for ($idx = 0; $idx -lt 25; $idx++) {
+                $ch = [string]$stripped[$idx]
+                $allowed = if ($idx -eq 24) { "${KeyChars}Z" } else { $KeyChars }
+                if ($allowed.IndexOf($ch) -lt 0) {
+                    if (-not $badPos.ContainsKey($ch)) {
+                        $badOrder += $ch
+                        $badPos[$ch] = @()
+                    }
+                    $badPos[$ch] += ($idx + 1)
+                }
+            }
+            $badDetails = @()
+            foreach ($ch in $badOrder) {
+                $badDetails += "$ch at pos $($badPos[$ch] -join '/')"
+            }
+            $label = if ($badOrder.Count -eq 1) { "disallowed character" } else { "disallowed characters" }
+            $result = "Invalid key format ($label`: $($badDetails -join ', '))"
+        }
+        elseif ($normalizedKey -match '^([A-Z0-9]+-){4}[A-Z0-9]+$') {
+            $result = "Invalid key format (expected 25 characters, got $($stripped.Length))"
+        }
+        else {
+            $result = "Invalid key format"
+        }
     }
     elseif ($Mode -eq 'Automatic') {
         $keyType = $keyFormat
