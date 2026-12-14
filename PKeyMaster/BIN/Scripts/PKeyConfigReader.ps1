@@ -174,6 +174,8 @@ function Invoke-ExportCsv([string]$FilePath, [string]$OutPath = '', [string]$Fol
     }
 
     if ($OutPath) {
+        $parentDir = [System.IO.Path]::GetDirectoryName($OutPath)
+        if ($parentDir -and -not (Test-Path $parentDir)) { New-Item -ItemType Directory -Path $parentDir -Force | Out-Null }
         $utf8Bom = New-Object System.Text.UTF8Encoding $true
         [System.IO.File]::WriteAllLines($OutPath, [string[]]$lines, $utf8Bom)
     }
@@ -202,6 +204,7 @@ if (-not $File -and -not $Folder) {
 $files = @()
 $basePath = ''
 
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
 if ($File) {
     $resolvedPath = [System.IO.Path]::GetFullPath($File)
     if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) { Write-Color "File not found: $resolvedPath" "BgRed"; return }
@@ -221,27 +224,12 @@ if ($files.Count -eq 0) { Write-Color "No valid PKeyConfig files found." "BgRed"
 
 # Output directory: Desktop\PKeyMaster-Logs\PKeyConfigs\<timestamp>
 $outputDir = Join-Path ([Environment]::GetFolderPath('Desktop')) ("PKeyMaster-Logs\PKeyConfigs\" + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss_fff'))
-if (-not (Test-Path $outputDir)) { New-Item -ItemType Directory -Path $outputDir -Force | Out-Null }
 
-$pad = -10
-Write-Output ""
-$sourceStr = if ($File) { [System.IO.Path]::GetFullPath($File) } else { [System.IO.Path]::GetFullPath($Folder) }
-Write-Output ("{0,$pad}: {1}" -f "Source", $sourceStr)
-if ($Folder) {
-    $recurseStr = if ($Recurse) { "Yes" } else { "No" }
-    Write-Output ("{0,$pad}: {1}" -f "Recurse", $recurseStr)
-    $mergedStr = if ($Merged) { "Yes" } else { "No" }
-    Write-Output ("{0,$pad}: {1}" -f "Merged", $mergedStr)
-}
-Write-Output ("{0,$pad}: {1}" -f "Output", $outputDir)
-Write-Output ("{0,$pad}: {1}" -f "Files", $files.Count)
-Write-Output ""
-
-# ===============================================================================================================================
-# File processing
-# ===============================================================================================================================
-
-Write-Output "Processing, please wait..."
+$pad = -14
+$statusPad = -8
+Write-Output $lineSeparator
+$fileLabel = if ($files.Count -eq 1) { "file" } else { "files" }
+Write-Color ("Exporting {0} PKeyConfig {1} to CSV, please wait..." -f $files.Count, $fileLabel) "BgGray"
 Write-Output $lineSeparator
 
 $mergedLines = New-Object 'System.Collections.Generic.List[string]'
@@ -262,7 +250,6 @@ foreach ($f in $files) {
             $relDir = [System.IO.Path]::GetDirectoryName($relPath)
             if ($relDir) {
                 $targetDir = Join-Path $outputDir $relDir
-                if (-not (Test-Path $targetDir)) { New-Item -ItemType Directory -Path $targetDir -Force | Out-Null }
             }
         }
 
@@ -278,37 +265,56 @@ foreach ($f in $files) {
             if ($Merged) {
                 $mergedLines.AddRange($res)
             }
-            Write-Output ("{0,$pad}: {1}" -f "Success", $f.FullName)
+            Write-Output ("{0,$statusPad}: {1}" -f "Success", $f.FullName)
         }
         else {
             $failureCount++
-            Write-Color ("{0,$pad}: {1} (Invalid PKeyConfig)" -f "Failed", $f.FullName) "BgRed"
+            Write-Color ("{0,$statusPad}: {1} (Invalid PKeyConfig)" -f "Failed", $f.FullName) "BgRed"
         }
     }
     catch {
         $failureCount++
-        Write-Color ("{0,$pad}: {1} ({2})" -f "Failed", $f.FullName, $_.Exception.Message) "BgRed"
+        Write-Color ("{0,$statusPad}: {1} ({2})" -f "Failed", $f.FullName, $_.Exception.Message) "BgRed"
     }
 }
 
 if ($Merged -and $successCount -gt 0) {
+    if (-not (Test-Path $outputDir)) { New-Item -ItemType Directory -Path $outputDir -Force | Out-Null }
     $randNum = Get-Random -Minimum 1000 -Maximum 10000
     $mergedPath = Join-Path $outputDir ('PKeyConfigs-Merged-Random{0}.csv' -f $randNum)
     $utf8Bom = New-Object System.Text.UTF8Encoding $true
     [System.IO.File]::WriteAllLines($mergedPath, [string[]]$mergedLines, $utf8Bom)
-    Write-Output ("{0,$pad}: {1}" -f "Merged", $mergedPath)
 }
 
 # ===============================================================================================================================
 # Summary
 # ===============================================================================================================================
 
+$sw.Stop()
 Write-Output $lineSeparator
+Write-Color "Export Summary" "BgGray"
+Write-Output $lineSeparator
+$sourceStr = if ($File) { [System.IO.Path]::GetFullPath($File) } else { [System.IO.Path]::GetFullPath($Folder) }
+Write-Output ("{0,$pad}: {1}" -f "Source", $sourceStr)
+if ($Folder) {
+    $recurseStr = if ($Recurse) { "Yes" } else { "No" }
+    Write-Output ("{0,$pad}: {1}" -f "Recurse", $recurseStr)
+    Write-Output ("{0,$pad}: {1}" -f "Filter", "*.xrm-ms, *.xml, *.xrm")
+    $mergedStr = if ($Merged) { "Yes" } else { "No" }
+    Write-Output ("{0,$pad}: {1}" -f "Merged", $mergedStr)
+}
 if ($failureCount -gt 0) {
-    Write-Color ("{0,$pad}: Success {1}, Failed {2}" -f "Summary", $successCount, $failureCount) "BgRed"
+    Write-Color ("{0,$pad}: {1}" -f "All Succeeded", "No") "BgRed"
 }
 else {
-    Write-Color ("{0,$pad}: Success {1}, Failed {2}" -f "Summary", $successCount, $failureCount) "BgGreen"
+    Write-Color ("{0,$pad}: {1}" -f "All Succeeded", "Yes") "BgGreen"
+}
+Write-Output ("{0,$pad}: {1}" -f "Total Files", $files.Count)
+Write-Output ("{0,$pad}: {1}" -f "Succeeded", $successCount)
+Write-Output ("{0,$pad}: {1}" -f "Failed", $failureCount)
+Write-Output ("{0,$pad}: {1:N3} s" -f "Time", $sw.Elapsed.TotalSeconds)
+if ($successCount -gt 0) {
+    Write-Output ("{0,$pad}: {1}" -f "Output", $outputDir)
 }
 Write-Output ""
 if ($successCount -gt 0 -and (Test-Path $outputDir -PathType Container)) {

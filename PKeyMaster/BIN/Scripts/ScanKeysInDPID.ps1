@@ -116,12 +116,12 @@ function Invoke-DPIDFileScan {
     $Tracker.Total += $blobs.Count
 
     $formattedStrs = @()
-    for ($i = 0; $i -lt $blobs.Count; $i++) { 
+    for ($i = 0; $i -lt $blobs.Count; $i++) {
         $str = Get-DigitalProductIdDisplay -Blob $blobs[$i] -VerifyHash:$VerifyHash
-        $block = "[$FilePath]`r`n$str`r`n"
-        $block += $lineSeparator
-        Write-Output $block
-        $formattedStrs += $block
+        $header = if ($blobs.Count -gt 1) { "[$FilePath] (DPID $($i + 1)/$($blobs.Count))" } else { "[$FilePath] (1 DPID)" }
+        Write-Color $header "BgGreen"
+        Write-Output "$str`r`n$lineSeparator"
+        $formattedStrs += "$header`r`n$str`r`n$lineSeparator"
     }
 
     if ($Logs -and $LogRoot) {
@@ -168,9 +168,12 @@ if (-not (Test-Path -LiteralPath $target -PathType $pathType -ErrorAction Silent
 $targetPath = (Resolve-Path -LiteralPath $target).ProviderPath
 
 if ($isFolder) {
-    Write-Output ($f -f "Folder", $Folder)
-    Write-Output ($f -f "Recurse", $(if ($Recurse) { 'Yes' } else { 'No' }))
-    Write-Output ($f -f "Filter", $(if ($IncludeExtensions) { $IncludeExtensions -join ', ' } else { '(all files)' }))
+    $folderSummary = @(
+        ($f -f "Folder", $Folder),
+        ($f -f "Recurse", $(if ($Recurse) { 'Yes' } else { 'No' })),
+        ($f -f "Filter", $(if ($IncludeExtensions) { $IncludeExtensions -join ', ' } else { '(all files)' }))
+    )
+    $folderSummary
 }
 else {
     Write-Output ($f -f "File", $([System.IO.Path]::GetFileName($targetPath)))
@@ -184,7 +187,10 @@ if (-not $isFolder) {
     Invoke-DPIDFileScan -FilePath $targetPath -Tracker $tracker -LogRoot $logRoot
 
     $sw.Stop()
+    Write-Color "Scan Summary" "BgGray"
+    Write-Output $lineSeparator
     Write-Output ($f -f "File", $([System.IO.Path]::GetFileName($targetPath)))
+    if ($tracker.Total -gt 0) { Write-Color ($f -f "DPIDs Found", "Yes") "BgGreen" } else { Write-Color ($f -f "DPIDs Found", "No") "BgRed" }
     Write-Output ($f -f "DPIDs", $tracker.Total)
     Write-Output ($f -f "Time", ("{0:N3} s" -f $sw.Elapsed.TotalSeconds))
 }
@@ -223,8 +229,12 @@ else {
     }
 
     $sw.Stop()
-    Write-Output ($f -f "Files scanned", $fileCount)
-    Write-Output ($f -f "Files with DPIDs", $tracker.Files)
+    Write-Color "Scan Summary" "BgGray"
+    Write-Output $lineSeparator
+    $folderSummary
+    if ($tracker.Total -gt 0) { Write-Color ($f -f "DPIDs Found", "Yes") "BgGreen" } else { Write-Color ($f -f "DPIDs Found", "No") "BgRed" }
+    Write-Output ($f -f "Files Scanned", $fileCount)
+    Write-Output ($f -f "Files With DPIDs", $tracker.Files)
     Write-Output ($f -f "Total DPIDs", $tracker.Total)
     Write-Output ($f -f "Time", ("{0:N3} s" -f $sw.Elapsed.TotalSeconds))
 }

@@ -86,7 +86,8 @@ function Invoke-FileKeyScan {
     $Tracker.Files++
     $Tracker.Total += $Keys.Count
 
-    Write-Output "[$FilePath]"
+    $countLabel = if ($Keys.Count -eq 1) { "1 key" } else { "$($Keys.Count) keys" }
+    Write-Color "[$FilePath] ($countLabel)" "BgGreen"
     $newKeys = @()
     foreach ($k in $Keys) {
         Write-Output $k
@@ -104,7 +105,7 @@ function Invoke-FileKeyScan {
         $outPath = Join-Path $LogRoot "$safeName.txt"
         ($Keys -join "`r`n") | Out-File $outPath -Encoding UTF8
         if ($isFolder) {
-            (@(('=' * 80), $fullPath, ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File (Join-Path $LogRoot "_AllKeys.txt") -Encoding UTF8 -Append
+            (@(('=' * 80), "$fullPath ($countLabel)", ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File (Join-Path $LogRoot "_AllKeys.txt") -Encoding UTF8 -Append
             if ($newKeys) { ($newKeys -join "`r`n") | Out-File (Join-Path $LogRoot "_UniqueKeys.txt") -Encoding UTF8 -Append }
         }
         $Tracker.SavedFiles++
@@ -149,9 +150,12 @@ if ($isFolder) {
     if ($TrustedStore -and (-not $PSBoundParameters.ContainsKey('IncludeExtensions'))) {
         $IncludeExtensions = @('*.dat', '*.C7483456-A289-439d-8115-601632D005A0')
     }
-    Write-Output ($f -f "Folder", $Folder)
-    Write-Output ($f -f "Recurse", $(if ($Recurse) { 'Yes' } else { 'No' }))
-    Write-Output ($f -f "Filter", $(if ($IncludeExtensions) { $IncludeExtensions -join ', ' } else { '(all files)' }))
+    $folderSummary = @(
+        ($f -f "Folder", $Folder),
+        ($f -f "Recurse", $(if ($Recurse) { 'Yes' } else { 'No' })),
+        ($f -f "Filter", $(if ($IncludeExtensions) { $IncludeExtensions -join ', ' } else { '(all files)' }))
+    )
+    $folderSummary
 }
 else {
     Write-Output ($f -f "File", $([System.IO.Path]::GetFileName($targetPath)))
@@ -170,7 +174,10 @@ if (-not $isFolder) {
     Invoke-FileKeyScan -FilePath $targetPath -Tracker $tracker -LogRoot $logRoot
 
     $sw.Stop()
+    Write-Color "Scan Summary" "BgGray"
+    Write-Output $lineSeparator
     Write-Output ($f -f "File", $([System.IO.Path]::GetFileName($targetPath)))
+    if ($tracker.Total -gt 0) { Write-Color ($f -f "Keys Found", "Yes") "BgGreen" } else { Write-Color ($f -f "Keys Found", "No") "BgRed" }
     Write-Output ($f -f "Keys", $tracker.Total)
     Write-Output ($f -f "Time", ("{0:N3} s" -f $sw.Elapsed.TotalSeconds))
 }
@@ -209,10 +216,14 @@ else {
     }
 
     $sw.Stop()
-    Write-Output ($f -f "Files scanned", $fileCount)
-    Write-Output ($f -f "Files with keys", $tracker.Files)
-    Write-Output ($f -f "Total keys", $tracker.Total)
-    Write-Output ($f -f "Unique keys", $tracker.Unique.Count)
+    Write-Color "Scan Summary" "BgGray"
+    Write-Output $lineSeparator
+    $folderSummary
+    if ($tracker.Total -gt 0) { Write-Color ($f -f "Keys Found", "Yes") "BgGreen" } else { Write-Color ($f -f "Keys Found", "No") "BgRed" }
+    Write-Output ($f -f "Files Scanned", $fileCount)
+    Write-Output ($f -f "Files With Keys", $tracker.Files)
+    Write-Output ($f -f "Total Keys", $tracker.Total)
+    Write-Output ($f -f "Unique Keys", $tracker.Unique.Count)
     Write-Output ($f -f "Time", ("{0:N3} s" -f $sw.Elapsed.TotalSeconds))
 }
 

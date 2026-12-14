@@ -312,8 +312,9 @@ if ($KeyFile) {
         return
     }
     
-    Write-Output ($f -f "Source", $resolvedKeyFile)
-    Write-Output ($f -f "Keys Found", $extracted.Count)
+    Write-Output $lineSeparator
+    Write-Output ""
+    Write-Color ("Checking {0} key(s), please wait..." -f $extracted.Count) "BgGray"
     Write-Output $lineSeparator
     
     $keysToCheck = $extracted
@@ -453,11 +454,22 @@ if ($KeyFile -or ($ExportLogs -and $logRoot)) {
     Write-Output ""
     if ($KeyFile) {
         $batchStopwatch.Stop()
+        Write-Color "Key Summary" "BgGray"
+        Write-Output $lineSeparator
+        Write-Output ""
+        Write-Output ($f -f "Source", $resolvedKeyFile)
+        Write-Output ($f -f "Total Keys", $keysToCheck.Count)
         $elapsed = $batchStopwatch.Elapsed
-        Write-Output ($f -f "Total Batch Time", ("{0} min {1} sec" -f [Math]::Floor($elapsed.TotalMinutes), $elapsed.Seconds))
+        $timeStr = if ($elapsed.TotalMinutes -ge 1) {
+            "{0} min {1} sec" -f [Math]::Floor($elapsed.TotalMinutes), $elapsed.Seconds
+        }
+        else {
+            "{0:N3} s" -f $elapsed.TotalSeconds
+        }
+        Write-Output ($f -f "Time", $timeStr)
     }
     if ($ExportLogs -and $logRoot) {
-        Write-Output ($f -f "Logs Saved To", $logRoot)
+        Write-Output ($f -f "Logs", $logRoot)
         if (Test-Path $logRoot -PathType Container) {
             Invoke-Item -LiteralPath $logRoot
         }

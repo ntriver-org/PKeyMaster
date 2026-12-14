@@ -203,8 +203,9 @@ if ($IidFile) {
         return 
     }
 
-    Write-Output ($f -f "Source", $resolvedFile)
-    Write-Output ($f -f "IIDs Found", $extracted.Count)
+    Write-Output $lineSeparator
+    Write-Output ""
+    Write-Color ("Retrieving CID for {0} IID(s), please wait..." -f $extracted.Count) "BgGray"
     Write-Output $lineSeparator
     $iidsToCheck = $extracted
 }
@@ -233,6 +234,8 @@ else {
 # ===============================================================================================================================
 
 $passThruObjects = @()
+$successCount = 0
+$failureCount = 0
 
 $randNum = Get-Random -Minimum 1000 -Maximum 10000
 
@@ -280,6 +283,12 @@ foreach ($iid in $iidsToCheck) {
 
     # Final result object: prefer BatchApi when it ran as fallback, otherwise keep VisualApi.
     $finalObj = if ($batchObj) { $batchObj } else { $visualObj }
+    if ($finalObj -and $finalObj.Result -eq "SUCCESS") {
+        $successCount++
+    }
+    else {
+        $failureCount++
+    }
 
     if ($IidFile) {
         $pct = [int](($i / $iidsToCheck.Count) * 100)
@@ -345,11 +354,30 @@ if ($IidFile -or ($ExportLogs -and $logRoot)) {
     Write-Output ""
     if ($IidFile) {
         $batchStopwatch.Stop()
+        Write-Color "CID Summary" "BgGray"
+        Write-Output $lineSeparator
+        Write-Output ""
+        Write-Output ($f -f "Source", $resolvedFile)
+        if ($failureCount -gt 0) {
+            Write-Color ($f -f "All Succeeded", "No") "BgRed"
+        }
+        else {
+            Write-Color ($f -f "All Succeeded", "Yes") "BgGreen"
+        }
+        Write-Output ($f -f "Total IIDs", $iidsToCheck.Count)
+        Write-Output ($f -f "Succeeded", $successCount)
+        Write-Output ($f -f "Failed", $failureCount)
         $elapsed = $batchStopwatch.Elapsed
-        Write-Output ($f -f "Total Batch Time", ("{0} min {1} sec" -f [Math]::Floor($elapsed.TotalMinutes), $elapsed.Seconds))
+        $timeStr = if ($elapsed.TotalMinutes -ge 1) {
+            "{0} min {1} sec" -f [Math]::Floor($elapsed.TotalMinutes), $elapsed.Seconds
+        }
+        else {
+            "{0:N3} s" -f $elapsed.TotalSeconds
+        }
+        Write-Output ($f -f "Time", $timeStr)
     }
     if ($ExportLogs -and $logRoot) {
-        Write-Output ($f -f "Logs Saved To", $logRoot)
+        Write-Output ($f -f "Logs", $logRoot)
         if (-not $NoOpenFolder -and (Test-Path $logRoot -PathType Container)) {
             Invoke-Item -LiteralPath $logRoot
         }

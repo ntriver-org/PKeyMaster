@@ -76,7 +76,15 @@ function Format-RegistryKeyResult {
     if ($null -ne $ParsedObj.BlobSize) { Write-Output ($f -f "BlobSize", $ParsedObj.BlobSize) }
     if ($null -ne $ParsedObj.UISize) { Write-Output ($f -f "UISize", $ParsedObj.UISize) }
     if ($null -ne $ParsedObj.MajorVersion) { Write-Output ($f -f "DPID Version", $ParsedObj.MajorVersion) }
-    if ($ParsedObj.ProductKey) { Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgGreen" }
+    if ($ParsedObj.ProductKey) {
+        if (($ParsedObj.ProductKey -replace '-', '') -match '^B+$') {
+            Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgRed"
+            Write-Color ($f -f "Note", "Key has been cleared (MAK key or manually cleared)") "FgYellow"
+        }
+        else {
+            Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgGreen"
+        }
+    }
     if ($ParsedObj.ProductId) { Write-Output ($f -f "Product ID", $ParsedObj.ProductId) }
     if ($ParsedObj.AdvancedPid) { Write-Output ($f -f "Extended PID", $ParsedObj.AdvancedPid) }
     if ($ParsedObj.ActivationId) { Write-Output ($f -f "Activation ID", $ParsedObj.ActivationId) }
@@ -91,9 +99,16 @@ function Format-RegistryKeyResult {
         Write-Output ($f -f "Upgrade Key", $(if ($ParsedObj.IsUpgrade -eq 1) { "Yes" } else { "No" }))
     }
     if ($ParsedObj.Time) { Write-Output ($f -f "Install Time", $ParsedObj.Time) }
-    if ($ParsedObj.CRC32Check) { Write-Output ($f -f "CRC32 Check", $ParsedObj.CRC32Check) }
-    if ($ParsedObj.CDKey256HashCheck) { Write-Output ($f -f "CDKeySHA256 Check", $ParsedObj.CDKey256HashCheck) }
-    if ($ParsedObj.Hash256Check) { Write-Output ($f -f "SHA256 Check", $ParsedObj.Hash256Check) }
+    foreach ($check in @(
+            @("CRC32 Check", $ParsedObj.CRC32Check),
+            @("CDKeySHA256 Check", $ParsedObj.CDKey256HashCheck),
+            @("SHA256 Check", $ParsedObj.Hash256Check)
+        )) {
+        if ($check[1]) {
+            $line = $f -f $check[0], $check[1]
+            if ($check[1] -eq 'Pass') { Write-Output $line } else { Write-Color $line "BgRed" }
+        }
+    }
 }
 
 # ===============================================================================================================================
@@ -259,10 +274,7 @@ if (-not $tracker.FoundAny) {
         Write-Color "No keys found." "FgYellow"
     }
 }
-else {
-    Write-Color "Note: Keys ending with 'BBBBB' are cleared (MAK or manual clear)." "FgYellow"
-}
-Write-Output "Done."
+Write-Color "Done." "FgYellow"
 Write-Output ""
 
 # ===============================================================================================================================
