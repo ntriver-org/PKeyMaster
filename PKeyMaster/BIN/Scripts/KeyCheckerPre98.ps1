@@ -46,19 +46,6 @@ function Test-Mod7Sequence([string]$Sequence7) {
 
 # ===============================================================================================================================
 
-function New-Pre98ProductId {
-    param(
-        [Parameter(Mandatory = $true)][string]$ChannelId,
-        [Parameter(Mandatory = $true)][string]$Sequence7,
-        [string]$MPC = "00000"
-    )
-
-    $randomPart = "{0:D5}" -f (Get-Random -Minimum 10000 -Maximum 100000)
-    return "{0}-{1}-{2}-{3}" -f $MPC, $ChannelId, $Sequence7, $randomPart
-}
-
-# ===============================================================================================================================
-
 function Resolve-Pre98Key([string]$NormalizedKey) {
     $result = @{
         MPC             = $null
@@ -86,7 +73,7 @@ function Resolve-Pre98Key([string]$NormalizedKey) {
         if (-not $isBlacklisted) {
             $result.MatchedProducts += "Windows 95 (Retail)"
             if ($isNumericChannel -and $validLast1To7) {
-                $result.MatchedProducts += "Windows NT 4.0 (Retail)"
+                $result.MatchedProducts += if ($channelId -eq "270") { "Windows NT 4.0 (Select)" } else { "Windows NT 4.0 (Retail)" }
             }
         }
         if ($isNumericChannel) {
@@ -157,7 +144,7 @@ if ($parsed.MatchedProducts.Count -gt 0) {
         $normalizedKey
     }
     else {
-        New-Pre98ProductId -ChannelId $parsed.ChannelId -Sequence7 $parsed.Sequence7
+        "00000-{0}-{1}-{2:D5}" -f $parsed.ChannelId, $parsed.Sequence7, (Get-Random -Minimum 10000 -Maximum 100000)
     }
 }
 

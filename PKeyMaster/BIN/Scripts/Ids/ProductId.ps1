@@ -3,8 +3,9 @@
     Decodes or encodes Microsoft Product IDs across supported licensing algorithms.
 
 .DESCRIPTION
-    Encodes and decodes Microsoft Product IDs (PIDs) for Windows 98, Office 2000,
-    and all later products. This includes PKey980, PKey986, PKey2005, PKey2009 algorithms.
+    Encodes and decodes Microsoft Product IDs (PIDs) for pre-Windows 98 products
+    as well as Windows 98, Office 2000, and all later products. This includes
+    Pre98, PKey980, PKey986, PKey2005, and PKey2009 algorithms.
 
 .PARAMETER Encode
     Encodes the given licensing parameters into a Product ID.
@@ -16,7 +17,7 @@
     The Product ID string to decode.
 
 .PARAMETER Algorithm
-    The algorithm to use ('PKey2009', 'PKey2005', 'PKey980', 'PKey986', 'Pre-2009').
+    The algorithm to use ('PKey2009', 'PKey2005', 'PKey980', 'PKey986', 'Pre-2009', 'Pre98').
 
 .PARAMETER GroupId
     The group / BINK ID (0 to 999999).
@@ -33,6 +34,12 @@
 .PARAMETER IsUpgrade
     Indicates whether the key is an upgrade key ($true / $false). Applicable to PKey2009.
 
+.PARAMETER Pre98ChannelID
+    3-character channel / site ID for Pre98 non-OEM encoding (alphanumeric, e.g. '123' or 'ABC').
+
+.PARAMETER Pre98Sequence
+    6-digit sequence number (0 to 999999) for Pre98 encoding.
+
 .PARAMETER MPC
     Microsoft Product Code prefix (default: '00000').
 
@@ -46,6 +53,10 @@
     Compatible with PowerShell 2.0 and later.
     Requires Libs\Common.psm1 for shared helper functions.
 
+.EXAMPLE
+    .\ProductId.ps1 -Encode -Algorithm "Pre98" -Pre98ChannelID "123" -Pre98Sequence 456789 -MPC "82979"
+.EXAMPLE
+    .\ProductId.ps1 -Encode -Algorithm "Pre98" -Pre98Sequence 123456 -MPC "00196" -IsOem $true
 .EXAMPLE
     .\ProductId.ps1 -Encode -Algorithm "PKey2009" -GroupId 1050 -Serial 123456789
 .EXAMPLE
@@ -68,6 +79,8 @@ param(
     [switch]$LegacyOem,
     [bool]$IsUpgrade = $false,
     [string]$MPC = "00000",
+    [string]$Pre98ChannelID = "000",
+    [int]$Pre98Sequence = 0,
     [switch]$GetProductDetails,
     [switch]$PassThru
 )
@@ -81,27 +94,104 @@ if (-not $scriptDir) { $scriptDir = "." }
 Import-Module "$scriptDir\..\Libs\Common.psm1"
 
 # ===============================================================================================================================
-# Mod7 Check Digit helpers
+# Helper functions
 # ===============================================================================================================================
 
-function Add-Mod7CheckDigit([long]$Value) {
+function Get-DigitSum([long]$Value) {
     $sum = 0
     $temp = $Value
     while ($temp -gt 0) {
         $sum += [int]($temp % 10)
         $temp = [Math]::Floor($temp / 10)
     }
-    return ($Value * 10) + (7 - ($sum % 7))
+    return $sum
+}
+
+function Add-Mod7CheckDigit([long]$Value) {
+    return ($Value * 10) + (7 - ((Get-DigitSum $Value) % 7))
 }
 
 function Test-Mod7CheckDigit([long]$FullValue) {
-    $sum = 0
-    $temp = $FullValue
-    while ($temp -gt 0) {
-        $sum += [int]($temp % 10)
-        $temp = [Math]::Floor($temp / 10)
+    return ((Get-DigitSum $FullValue) % 7) -eq 0
+}
+
+function New-PidCandidate {
+    param(
+        [string]$Algorithm,
+        $GroupId = $null,
+        $Serial = $null,
+        $ChannelId = $null,
+        $Sequence = $null,
+        $Random = $null,
+        $Note = $null,
+        $IsOem = $null,
+        $Sequence7 = $null
+    )
+
+    return @{
+        Algorithm = $Algorithm
+        GroupId   = $GroupId
+        Serial    = $Serial
+        ChannelId = $ChannelId
+        Sequence  = $Sequence
+        Random    = $Random
+        Note      = $Note
+        IsOem     = $IsOem
+        Sequence7 = $Sequence7
     }
-    return ($sum % 7) -eq 0
+}
+
+function Get-Pre98ProductDetails {
+    param(
+        [string]$MPC,
+        [string]$ChannelId,
+        [string]$Sequence7,
+        [bool]$IsOem,
+        [bool]$Mod7Valid
+    )
+
+    if (-not $Mod7Valid -or -not $Sequence7 -or $Sequence7.Length -ne 7) { return $null }
+
+    $matched = @()
+    $lastDigit = [int][string]$Sequence7[6]
+    $validLast1To7 = ($lastDigit -ge 1 -and $lastDigit -le 7)
+
+    if ($IsOem) {
+        $julian = [int]$MPC.Substring(0, 3)
+        $year = [int]$MPC.Substring(3, 2)
+        if ($julian -ge 1 -and $julian -le 366 -and $Sequence7[0] -eq '0' -and $validLast1To7) {
+            if ($year -ge 95 -or $year -le 2) { $matched += "Windows 95 (OEM)" }
+            if ($year -ge 95 -or $year -le 3) { $matched += "Windows NT 4.0 (OEM)" }
+        }
+        $matched += "Office 95 (OEM)"
+        $matched += "Office 97 (OEM)"
+        if ($validLast1To7) {
+            $matched += "Office 98 (Mac) (OEM)"
+            $matched += "Office 2001 (Mac) (OEM)"
+        }
+    }
+    else {
+        $isNumericChannel = ($ChannelId -match '^[0-9]{3}$')
+        $isBlacklisted = (@('333', '444', '555', '666', '777', '888', '999') -contains $ChannelId)
+
+        if (-not $isBlacklisted) {
+            $matched += "Windows 95 (Retail)"
+            if ($isNumericChannel -and $validLast1To7) {
+                $matched += if ($ChannelId -eq "270") { "Windows NT 4.0 (Select)" } else { "Windows NT 4.0 (Retail)" }
+            }
+        }
+        if ($isNumericChannel) {
+            $matched += "Office 95 (Retail)"
+            $matched += "Office 97 (Retail)"
+            if ($validLast1To7) {
+                $matched += "Office 98 (Mac) (Retail)"
+                $matched += "Office 2001 (Mac) (Retail)"
+            }
+        }
+    }
+
+    if ($matched.Count -eq 0) { return $null }
+    return New-Object PSObject -Property @{ Matches = $matched }
 }
 
 # ===============================================================================================================================
@@ -130,11 +220,12 @@ if ($Decode) {
         $randomValue = if ($IsOem) { $null } else { [int]$matches[6] }
         $MPC = $null
         $cidNote = if (-not $IsOem -and $randomValue -eq 0) { "This PID was likely generated by the CID server." } else { $null }
-        $candidates = @( @{ Algorithm = "PKey2009"; GroupId = $GroupId; Note = $cidNote } )
+        $candidates = @(
+            New-PidCandidate -Algorithm "PKey2009" -GroupId $GroupId -Serial $Serial -Random $randomValue -Note $cidNote -IsOem $IsOem
+        )
     }
-    # Pattern 2: Pre-PKey2009 OEM (MPC-OEM-GGCCCSM-SSSSS or MPC-OEM-00CCCSM-SSSSS)
+    # Pattern 2: Pre-PKey2009 OEM (MPC-OEM-GGCCCSM-SSSSS or MPC-OEM-00CCCSM-SSSSS) & Pre98 OEM (MPC-OEM-SSSSSSM-RRRRR)
     elseif ($ProductId -match '^([0-9]{5})-OEM-(([0-9]{2})([0-9]{3})([0-9])[0-9])-([0-9]{5})$') {
-        $is2009 = $false
         $IsOem = $true
         $MPC = $matches[1]
         $mod7Valid = Test-Mod7CheckDigit ([long]$matches[2])
@@ -143,10 +234,10 @@ if ($Decode) {
         $channelId = [int]$matches[4]
         $sequence = [int]($matches[5] + $matches[6])
         $randomValue = $null
+        $pre98Candidate = New-PidCandidate -Algorithm "Pre98" -Sequence ([int]$matches[2].Substring(0, 6)) -Random ([int]$matches[6]) -IsOem $true -Sequence7 $matches[2]
     }
-    # Pattern 3: Pre-PKey2009 Non-OEM (MPC-CCC-SSSSSSM-GGRRR e.g. 00000-123-4567893-42456)
+    # Pattern 3: Pre-PKey2009 Non-OEM (MPC-CCC-SSSSSSM-GGRRR e.g. 00000-123-4567893-42456) & Pre98 Non-OEM (MPC-CCC-SSSSSSM-RRRRR)
     elseif ($ProductId -match '^([0-9]{5})-([0-9]{3})-(([0-9]{6})[0-9])-([0-9]{2})([0-9]{3})$') {
-        $is2009 = $false
         $IsOem = $false
         $MPC = $matches[1]
         $channelId = [int]$matches[2]
@@ -154,132 +245,210 @@ if ($Decode) {
         $sequence = [int]$matches[4]
         $groupPart = [int]$matches[5]
         $randomValue = [int]$matches[6]
+        $pre98Candidate = New-PidCandidate -Algorithm "Pre98" -ChannelId $matches[2] -Sequence $sequence -Random ([int]($matches[5] + $matches[6])) -IsOem $false -Sequence7 $matches[3]
+    }
+    # Pattern 4: Pre98 Retail with alphanumeric 3-char channel (MPC-CCC-SSSSSSM-RRRRR, Windows 95 Retail)
+    elseif ($ProductId -match '^([0-9]{5})-([A-Za-z0-9]{3})-(([0-9]{6})[0-9])-([0-9]{5})$' -and $matches[2] -ne "OEM") {
+        $isPre98Only = $true
+        $MPC = $matches[1]
+        $mod7Valid = Test-Mod7CheckDigit ([long]$matches[3])
+        $candidates = @(
+            New-PidCandidate -Algorithm "Pre98" -ChannelId $matches[2] -Sequence ([int]$matches[4]) -Random ([int]$matches[5]) -IsOem $false -Sequence7 $matches[3]
+        )
     }
     else {
         Write-Color "'$ProductId' is not a valid Product ID." "BgRed"
         return
     }
 
-    # Resolve Pre-PKey2009 candidates
-    if (-not $is2009) {
-        $Serial = [long]$channelId * 1000000 + $sequence
-
-        if ($isLegacyOem) {
-            $candidates = @( @{
-                    Algorithm = "PKey980"
-                    GroupId   = $null
-                    Note      = "Legacy OEM format - Group ID is not encoded."
-                } )
+    # Resolve Pre-PKey2009 and Pre98 candidates
+    if (-not $is2009 -and -not $isPre98Only) {
+        if ($Algorithm -eq "Pre98") {
+            $candidates = @($pre98Candidate)
         }
         else {
-            $baseGroup = $groupPart * 2
-            $fromCidServer = ($randomValue -eq 0 -and $MPC -ne "00000")
-            $cidNote = if ($fromCidServer) { "This PID was likely generated by the CID server." } else { $null }
+            $Serial = [long]$channelId * 1000000 + $sequence
 
-            $cand980 = @{
-                Algorithm = if ($baseGroup -ge 0x40) { "PKey986" } else { "PKey980" }
-                GroupId   = if ($IsOem -or $fromCidServer) { $baseGroup + 1 } else { $baseGroup }
-                Note      = $cidNote
-            }
-            $cand2005 = @{
-                Algorithm = "PKey2005"
-                GroupId   = if ($baseGroup -eq 2) { 2 } elseif (@(4, 6, 8, 12) -contains $baseGroup) { $baseGroup + 200 } else { $baseGroup }
-                Note      = $cidNote
-            }
-
-            $doubtful = @(2, 4, 6, 8, 12)
-            if ($doubtful -contains $baseGroup) {
-                $candidates = @($cand980, $cand2005)
+            if ($isLegacyOem) {
+                $candidates = @(
+                    New-PidCandidate -Algorithm "PKey980" -Serial $Serial -ChannelId $channelId -Sequence $sequence -Random $randomValue -IsOem $true -Note "Legacy OEM format - Group ID is not encoded."
+                )
             }
             else {
-                $isP2005 = ($baseGroup -ge 138)
-                $configsMap = Get-PKeyConfigsMap
-                if (-not $isP2005 -and $configsMap) {
-                    $gStr = [string]$baseGroup
-                    foreach ($entry in $configsMap) {
-                        if ($entry.Algorithms -and $entry.Algorithms.ContainsKey("PKey2005")) {
-                            if ($entry.Algorithms["PKey2005"].ContainsKey($gStr)) {
-                                $isP2005 = $true
-                                break
+                $baseGroup = $groupPart * 2
+                $fromCidServer = ($randomValue -eq 0 -and $MPC -ne "00000")
+                $cidNote = if ($fromCidServer) { "This PID was likely generated by the CID server." } else { $null }
+
+                $cand980 = New-PidCandidate `
+                    -Algorithm $(if ($baseGroup -ge 0x40) { "PKey986" } else { "PKey980" }) `
+                    -GroupId $(if ($IsOem -or $fromCidServer) { $baseGroup + 1 } else { $baseGroup }) `
+                    -Serial $Serial `
+                    -ChannelId $channelId `
+                    -Sequence $sequence `
+                    -Random $randomValue `
+                    -IsOem ($IsOem -or $fromCidServer) `
+                    -Note $cidNote
+
+                $cand2005 = New-PidCandidate `
+                    -Algorithm "PKey2005" `
+                    -GroupId $(if ($baseGroup -eq 2) { 2 } elseif (@(4, 6, 8, 12) -contains $baseGroup) { $baseGroup + 200 } else { $baseGroup }) `
+                    -Serial $Serial `
+                    -ChannelId $channelId `
+                    -Sequence $sequence `
+                    -Random $randomValue `
+                    -Note $cidNote
+
+                $doubtful = @(2, 4, 6, 8, 12)
+                if ($doubtful -contains $baseGroup) {
+                    $candidates = @($cand980, $cand2005)
+                }
+                else {
+                    $isP2005 = ($baseGroup -ge 138)
+                    if (-not $isP2005) {
+                        $configsMap = Get-PKeyConfigsMap
+                        if ($configsMap) {
+                            $gStr = [string]$baseGroup
+                            foreach ($entry in $configsMap) {
+                                if ($entry.Algorithms -and $entry.Algorithms.ContainsKey("PKey2005")) {
+                                    if ($entry.Algorithms["PKey2005"].ContainsKey($gStr)) {
+                                        $isP2005 = $true
+                                        break
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                if ($isP2005) {
-                    $candidates = @($cand2005)
-                }
-                else {
-                    $candidates = @($cand980)
+                    if ($isP2005) {
+                        $candidates = @($cand2005)
+                    }
+                    else {
+                        $candidates = @($cand980)
+                    }
                 }
             }
+
+            if (-not $Algorithm -and $pre98Candidate) {
+                $candidates = @($candidates) + @($pre98Candidate)
+            }
+        }
+    }
+
+    if ($Algorithm) {
+        $candidates = @(foreach ($c in $candidates) {
+                if ($Algorithm -match "^Pre-?2009$" -and $c.Algorithm -match "980|986|2005") { $c }
+                elseif ($c.Algorithm -eq $Algorithm) { $c }
+            })
+        if ($candidates.Count -eq 0) {
+            Write-Color "'$ProductId' is not a valid $Algorithm Product ID." "BgRed"
+            return
         }
     }
 }
 else {
     if (-not $Algorithm) {
-        Write-Color "Please specify -Algorithm ('PKey2009', 'PKey2005', 'PKey980', 'PKey986', 'Pre-2009') to encode a Product ID." "BgRed"
-        return
-    }
-    if ($Serial -lt 0 -or $Serial -gt 999999999) {
-        Write-Color "Serial must be between 0 and 999999999." "BgRed"
-        return
-    }
-    if ($GroupId -lt 0 -or $GroupId -gt 999999) {
-        Write-Color "Group ID must be between 0 and 999999." "BgRed"
-        return
-    }
-    if ($Algorithm -match "Pre-?2009|2005|980|986" -and (-not $MPC -or $MPC.Trim() -notmatch '^[0-9]{5}$')) {
-        Write-Color "MPC must be a 5-digit numeric string." "BgRed"
+        Write-Color "Please specify -Algorithm ('PKey2009', 'PKey2005', 'PKey980', 'PKey986', 'Pre-2009', 'Pre98') to encode a Product ID." "BgRed"
         return
     }
 
-    $randVal = [int]([Math]::Abs([Environment]::TickCount / 10) % 1000)
+    $MPC = if ($MPC) { $MPC.Trim() } else { "" }
+    $Pre98ChannelID = if ($Pre98ChannelID) { $Pre98ChannelID.Trim() } else { "" }
 
-    if ($Algorithm -match "Pre-?2009|2005|980|986") {
-        $is2009 = $false
-        $groupPart = [int]([Math]::Floor($GroupId / 2) % 100)
-        $channelId = [int]([Math]::Floor($Serial / 1000000) % 1000)
-        $sequence = [int]($Serial % 1000000)
+    if ($Algorithm -eq "Pre98") {
+        if ($MPC -notmatch '^[0-9]{5}$') {
+            Write-Color "MPC must be a 5-digit numeric string." "BgRed"
+            return
+        }
+        if ($Pre98Sequence -lt 0 -or $Pre98Sequence -gt 999999) {
+            Write-Color "Pre98Sequence must be between 0 and 999999." "BgRed"
+            return
+        }
+        if (-not $IsOem -and ($Pre98ChannelID -notmatch '^[A-Za-z0-9]{3}$' -or $Pre98ChannelID -eq "OEM")) {
+            Write-Color "Pre98ChannelID must be a 3-character alphanumeric string (not 'OEM')." "BgRed"
+            return
+        }
+
         $mod7Valid = $true
-
+        $seq7Str = "{0:D7}" -f (Add-Mod7CheckDigit $Pre98Sequence)
+        $randVal5 = [int](Get-Random -Minimum 10000 -Maximum 100000)
+        $pre98Chan = if ($IsOem) { $null } else { $Pre98ChannelID.ToUpper() }
         if ($IsOem) {
-            # Layout: MPC-OEM-GGCCCSM-SSSSS (or MPC-OEM-00CCCSM-SSSSS if LegacyOem)
-            $seqStr = "{0:D6}" -f $sequence
-            $oemGroup = if ($LegacyOem) { 0 } else { $groupPart }
-            $baseNumber = [long]("{0:D2}{1:D3}{2}" -f $oemGroup, $channelId, $seqStr.Substring(0, 1))
-            $baseWithCheck = Add-Mod7CheckDigit $baseNumber
-
-            $ProductId = "{0}-OEM-{1:D7}-{2}" -f $MPC, $baseWithCheck, $seqStr.Substring(1, 5)
+            $ProductId = "{0}-OEM-{1}-{2:D5}" -f $MPC, $seq7Str, $randVal5
         }
         else {
-            # Layout: MPC-CCC-SSSSSSM-GGRRR
-            $seqWithCheck = Add-Mod7CheckDigit $sequence
-            $ProductId = "{0}-{1:D3}-{2:D7}-{3:D2}{4:D3}" -f $MPC, $channelId, $seqWithCheck, $groupPart, $randVal
+            $ProductId = "{0}-{1}-{2}-{3:D5}" -f $MPC, $pre98Chan, $seq7Str, $randVal5
         }
+        $candidates = @(
+            New-PidCandidate -Algorithm "Pre98" -ChannelId $pre98Chan -Sequence $Pre98Sequence -Random $randVal5 -IsOem ([bool]$IsOem) -Sequence7 $seq7Str
+        )
     }
-    elseif ($Algorithm -match "2009") {
-        $is2009 = $true
-        $grpStr = "{0:D6}" -f $GroupId
-        $serStr = "{0:D9}" -f $Serial
-        $tag = if ($IsUpgrade) { "AB" } else { "AA" }
-        $trailer = if ($IsOem) { "OEM" } else { "{0:D3}" -f $randVal }
+    elseif ($Algorithm -match "Pre-?2009|2005|980|986|2009") {
+        if ($Serial -lt 0 -or $Serial -gt 999999999) {
+            Write-Color "Serial must be between 0 and 999999999." "BgRed"
+            return
+        }
+        if ($GroupId -lt 0 -or $GroupId -gt 999999) {
+            Write-Color "Group ID must be between 0 and 999999." "BgRed"
+            return
+        }
+        if ($Algorithm -match "Pre-?2009|2005|980|986" -and $MPC -notmatch '^[0-9]{5}$') {
+            Write-Color "MPC must be a 5-digit numeric string." "BgRed"
+            return
+        }
 
-        # Layout: GGGGG-GSSSS-SSSSS-TAGTRAILER
-        $ProductId = "{0}-{1}{2}-{3}-{4}{5}" -f $grpStr.Substring(0, 5), $grpStr.Substring(5, 1), $serStr.Substring(0, 4), $serStr.Substring(4, 5), $tag, $trailer
+        $randVal = [int]([Math]::Abs([Environment]::TickCount / 10) % 1000)
+
+        if ($Algorithm -match "Pre-?2009|2005|980|986") {
+            $groupPart = [int]([Math]::Floor($GroupId / 2) % 100)
+            $channelId = [int]([Math]::Floor($Serial / 1000000) % 1000)
+            $sequence = [int]($Serial % 1000000)
+            $mod7Valid = $true
+
+            if ($IsOem) {
+                # Layout: MPC-OEM-GGCCCSM-SSSSS (or MPC-OEM-00CCCSM-SSSSS if LegacyOem)
+                $seqStr = "{0:D6}" -f $sequence
+                $oemGroup = if ($LegacyOem) { 0 } else { $groupPart }
+                $baseNumber = [long]("{0:D2}{1:D3}{2}" -f $oemGroup, $channelId, $seqStr.Substring(0, 1))
+                $baseWithCheck = Add-Mod7CheckDigit $baseNumber
+
+                $ProductId = "{0}-OEM-{1:D7}-{2}" -f $MPC, $baseWithCheck, $seqStr.Substring(1, 5)
+            }
+            else {
+                # Layout: MPC-CCC-SSSSSSM-GGRRR
+                $seqWithCheck = Add-Mod7CheckDigit $sequence
+                $ProductId = "{0}-{1:D3}-{2:D7}-{3:D2}{4:D3}" -f $MPC, $channelId, $seqWithCheck, $groupPart, $randVal
+            }
+        }
+        elseif ($Algorithm -match "2009") {
+            $is2009 = $true
+            $grpStr = "{0:D6}" -f $GroupId
+            $serStr = "{0:D9}" -f $Serial
+            $tag = if ($IsUpgrade) { "AB" } else { "AA" }
+            $trailer = if ($IsOem) { "OEM" } else { "{0:D3}" -f $randVal }
+
+            # Layout: GGGGG-GSSSS-SSSSS-TAGTRAILER
+            $ProductId = "{0}-{1}{2}-{3}-{4}{5}" -f $grpStr.Substring(0, 5), $grpStr.Substring(5, 1), $serStr.Substring(0, 4), $serStr.Substring(4, 5), $tag, $trailer
+        }
+
+        $randomValue = if ($IsOem) { $null } else { $randVal }
+        $candidates = @(
+            New-PidCandidate -Algorithm $Algorithm -GroupId $GroupId -Serial $Serial -ChannelId $channelId -Sequence $sequence -Random $randomValue -IsOem ([bool]$IsOem)
+        )
     }
     else {
-        Write-Color "'$Algorithm' is not a recognized algorithm ('PKey2009', 'PKey2005', 'PKey980', 'PKey986', 'Pre-2009')." "BgRed"
+        Write-Color "'$Algorithm' is not a recognized algorithm ('PKey2009', 'PKey2005', 'PKey980', 'PKey986', 'Pre-2009', 'Pre98')." "BgRed"
         return
     }
-
-    $randomValue = if ($IsOem) { $null } else { $randVal }
-    $candidates = @( @{ Algorithm = $Algorithm; GroupId = $GroupId; Note = $null } )
 }
 
 # Product Details retrieval
 foreach ($c in $candidates) {
     $c.ProductDetails = if ($GetProductDetails) {
-        Get-ProductDetails -GroupId $c.GroupId -KeyId $Serial -Algorithm $c.Algorithm
+        if ($c.Algorithm -eq "Pre98") {
+            Get-Pre98ProductDetails -MPC $MPC -ChannelId $c.ChannelId -Sequence7 $c.Sequence7 -IsOem ([bool]$c.IsOem) -Mod7Valid ([bool]$mod7Valid)
+        }
+        else {
+            Get-ProductDetails -GroupId $c.GroupId -KeyId $c.Serial -Algorithm $c.Algorithm
+        }
     }
     else { $null }
 }
@@ -302,21 +471,26 @@ for ($i = 0; $i -lt $candidates.Count; $i++) {
 
     Write-Output ""
     if ($candidates.Count -gt 1) {
-        Write-Color "[$($c.Algorithm)]" "FgYellow"
+        Write-Color "[Match $($i + 1) - $($c.Algorithm)]" "FgYellow"
     }
     Write-Color ($f -f "Product ID", $ProductId) "BgGreen"
     if ($MPC -and -not $is2009) { Write-Output ($f -f "MPC", $MPC) }
     if ($null -ne $c.GroupId) { Write-Output ($f -f "Group ID", ("{0} (0x{0:X})" -f $c.GroupId)) }
-    Write-Output ($f -f "Key ID", ("{0} (0x{0:X})" -f $Serial))
+    if ($null -ne $c.Serial) { Write-Output ($f -f "Key ID", ("{0} (0x{0:X})" -f $c.Serial)) }
     if ($c.Algorithm -notmatch "2005|2009") {
-        if ($null -ne $channelId) { Write-Output ($f -f "Channel ID", ("{0} (0x{0:X})" -f $channelId)) }
-        if ($null -ne $sequence) { Write-Output ($f -f "Sequence", ("{0} (0x{0:X})" -f $sequence)) }
+        if ($null -ne $c.ChannelId) {
+            if ($c.ChannelId -is [int] -or $c.ChannelId -match '^[0-9]+$') { Write-Output ($f -f "Channel ID", ("{0} (0x{1:X})" -f $c.ChannelId, [int]$c.ChannelId)) }
+            else { Write-Output ($f -f "Channel ID", $c.ChannelId) }
+        }
+        if ($null -ne $c.Sequence) { Write-Output ($f -f "Sequence", ("{0} (0x{0:X})" -f $c.Sequence)) }
+    }
+    if ($null -ne $c.IsOem) {
+        Write-Output ($f -f "OEM", $(if ($c.IsOem) { "Yes" } else { "No" }))
     }
     if ($is2009) {
-        Write-Output ($f -f "OEM", $(if ($IsOem) { "Yes" } else { "No" }))
         Write-Output ($f -f "Upgrade", $(if ($IsUpgrade) { "Yes" } else { "No" }))
     }
-    if ($null -ne $randomValue) { Write-Output ($f -f "Random", $randomValue) }
+    if ($null -ne $c.Random) { Write-Output ($f -f "Random", $c.Random) }
     if ($null -ne $mod7Valid) {
         if ($mod7Valid) { Write-Output ($f -f "Mod7 Check", "Valid") } else { Write-Color ($f -f "Mod7 Check", "Invalid") "BgRed" }
     }
@@ -341,12 +515,12 @@ if ($PassThru) {
             ProductId      = $ProductId
             Algorithm      = $c.Algorithm
             GroupId        = $c.GroupId
-            Serial         = $Serial
-            ChannelId      = if ($c.Algorithm -notmatch "2005|2009") { $channelId } else { $null }
-            Sequence       = if ($c.Algorithm -notmatch "2005|2009") { $sequence } else { $null }
-            IsOEM          = if ($is2009) { [bool]$IsOem } else { $null }
+            Serial         = $c.Serial
+            ChannelId      = if ($c.Algorithm -notmatch "2005|2009") { $c.ChannelId } else { $null }
+            Sequence       = if ($c.Algorithm -notmatch "2005|2009") { $c.Sequence } else { $null }
+            IsOEM          = $c.IsOem
             IsUpgrade      = if ($is2009) { [bool]$IsUpgrade } else { $null }
-            Random         = $randomValue
+            Random         = $c.Random
             Mod7Valid      = $mod7Valid
             Note           = $c.Note
             ProductDetails = $c.ProductDetails

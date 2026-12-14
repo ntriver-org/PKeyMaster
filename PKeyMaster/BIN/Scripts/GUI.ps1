@@ -1219,7 +1219,8 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]Label ID            [c:Gainsboro:-]- Decodes Label ID." +
         "`r`n  [c:White:-]Product ID          [c:Gainsboro:-]- Decodes 20-digit Product ID (PID)." +
         "`r`n  [c:White:-]Extended Product ID [c:Gainsboro:-]- Decodes Extended Product ID (EPID).`r`n" +
-        "`r`n [c:Gainsboro:-]Enter an ID above and click the corresponding button.`r`n"
+        "`r`n [c:Gainsboro:-]Enter an ID above and click the corresponding button." +
+        "`r`n [c:Gainsboro:-]Example (Product ID): [c:#B2E8AD:-]00389-20000-00001-AA747`r`n"
         & $restoreBox $idCheckerOutputBox $idCheckerText
 
         $readerText = "[c:White:#2B6CB0] PKeyConfig Reader `r`n" +
@@ -1606,11 +1607,11 @@ if (Test-Path `$kc) {
     $idCheckerIdLabel = New-FormLabel -Text 'ID'
     $idCheckerIdTextBox = New-FormTextBox -Tooltip 'Enter or paste an ID string (Label ID, Product ID, Extended PID, ActConfig ID, Activation ID, or Part Number).' -UseMonospaceFont $true
     $checkLabelIdButton = New-FormButton -Text 'Check Label ID' -Tooltip 'Checks a Microsoft Label ID string.'
-    $checkProductIdButton = New-FormButton -Text 'Check Product ID' -Tooltip 'Checks a Microsoft Product ID string.'
+    $checkProductIdButton = New-FormButton -Text 'Check Product ID' -Tooltip 'Checks a Microsoft Product ID string (Windows 95, Office 95, and all newer versions).'
     $checkExtendedProductIdButton = New-FormButton -Text 'Check Extended Product ID' -Tooltip 'Checks a Microsoft Extended Product ID string.'
-    $checkActConfigIdButton = New-FormButton -Text 'Check ActConfig ID' -Tooltip 'Checks a Microsoft ActConfig ID string.'
-    $checkActivationIdButton = New-FormButton -Text 'Check Activation ID' -Tooltip 'Looks up a Microsoft Activation ID GUID in PKeyConfigs with Store API fallback.'
-    $checkPartNumberButton = New-FormButton -Text 'Check Part Number' -Tooltip 'Looks up a product part number in PKeyConfigs with Store API fallback.'
+    $checkActConfigIdButton = New-FormButton -Text 'Check ActConfig ID' -Tooltip 'Checks a Microsoft ActConfig ID string (Windows Vista, Office 2010, and all newer versions).'
+    $checkActivationIdButton = New-FormButton -Text 'Check Activation ID' -Tooltip 'Looks up a Microsoft Activation ID GUID in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
+    $checkPartNumberButton = New-FormButton -Text 'Check Part Number' -Tooltip 'Looks up a product part number in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
     $idCheckerSeparator = New-WinFormsControl -TypeName 'Label' -Properties @{ AutoSize = $false; BorderStyle = 'Fixed3D' }
     $idCheckerTopPanel.Controls.AddRange(@(
             $idCheckerIdLabel, $idCheckerIdTextBox,
