@@ -79,7 +79,7 @@ function Format-RegistryKeyResult {
     if ($ParsedObj.ProductKey) {
         if (($ParsedObj.ProductKey -replace '-', '') -match '^B+$') {
             Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgRed"
-            Write-Color ($f -f "Note", "Key has been cleared (MAK key or manually cleared)") "FgYellow"
+            Write-Color ($f -f "Note", "Key has been cleared (MAK/OEM key or manually cleared)") "FgYellow"
         }
         else {
             Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgGreen"
