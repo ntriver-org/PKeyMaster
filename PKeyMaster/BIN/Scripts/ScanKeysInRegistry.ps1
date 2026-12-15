@@ -177,7 +177,16 @@ function Invoke-RegScan {
                             Write-Output ""
                             Format-RegistryKeyResult -Path $fullPath -ValueName $valName -ParsedObj $parsed
                             Write-Output "________________________________________________________"
-                            if ($Tracker) { $Tracker.FoundAny = $true }
+                            if ($Tracker) {
+                                $Tracker.FoundAny = $true
+                                $Tracker.Total++
+                                $k = $parsed.ProductKey
+                                if ($k -and (($k -replace '-', '') -notmatch '^B+$')) {
+                                    if (-not $Tracker.Keys.ContainsKey($k)) { $Tracker.Keys[$k] = @{} }
+                                    if ($parsed.EditionType) { $Tracker.Keys[$k].Edition = $parsed.EditionType }
+                                    if ($parsed.KeyType) { $Tracker.Keys[$k].KeyType = $parsed.KeyType }
+                                }
+                            }
                         }
                     }
                 }
@@ -203,6 +212,8 @@ function Invoke-RegScan {
 
 $tracker = @{
     FoundAny = $false
+    Total    = 0
+    Keys     = @{}
 }
 
 # Open a 64-bit registry view on systems that support it; fall back to the default hive on older versions
@@ -274,7 +285,26 @@ if (-not $tracker.FoundAny) {
         Write-Color "No keys found." "FgYellow"
     }
 }
-Write-Color "Done." "FgYellow"
+else {
+    Write-Color "Scan Summary" "BgGray"
+    Write-Output "________________________________________________________"
+    Write-Output ""
+    $f = "{0,-18}: {1}"
+    Write-Output ($f -f "Total DPIDs", $tracker.Total)
+    Write-Output ($f -f "Unique Keys", $tracker.Keys.Count)
+    if ($tracker.Keys.Count -gt 0) {
+        Write-Output ""
+        $maxEd = ($tracker.Keys.Values | ForEach-Object { ([string]$_.Edition).Length } | Measure-Object -Maximum).Maximum
+        foreach ($k in $tracker.Keys.Keys) {
+            $info = $tracker.Keys[$k]
+            if ($info.Edition -or $info.KeyType) {
+                Write-Color $k "BgGreen" -NoNewline
+                Write-Color (" | {0,-$maxEd} | {1}" -f $info.Edition, $info.KeyType) "FgYellow"
+            }
+            else { Write-Color $k "BgGreen" }
+        }
+    }
+}
 Write-Output ""
 
 # ===============================================================================================================================
