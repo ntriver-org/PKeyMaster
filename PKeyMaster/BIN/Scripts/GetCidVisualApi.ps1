@@ -224,7 +224,7 @@ function Get-ProductNameFromPid($IID, $ProductId, $CID = $null) {
 
     $candidates = @(Invoke-PassThruScript "Ids\ProductId.ps1" @{ Decode = $true; ProductId = $ProductId; GetProductDetails = $true })
     foreach ($c in $candidates) {
-        if ($c.Algorithm -match $pattern -and $c.ProductDetails) {
+        if ($c.Format -match $pattern -and $c.ProductDetails) {
             if ($c.ProductDetails.Description) { return $c.ProductDetails.Description }
             if ($c.ProductDetails.Matches) { return ($c.ProductDetails.Matches -join ", ") }
         }

@@ -542,7 +542,7 @@ if ($hasFullDetails -or ($algorithmId -match "980|986")) {
     if ($epidObj) { $advPid = $epidObj.ExtendedProductId }
 
     # Product ID
-    $prodObj = Invoke-PassThruScript "Ids\ProductId.ps1" @{ Encode = $true; Algorithm = $algorithmId; GroupId = $groupId; Serial = $keyId; IsOem = $isOem; IsUpgrade = $isUpgrade }
+    $prodObj = Invoke-PassThruScript "Ids\ProductId.ps1" @{ Encode = $true; Format = $algorithmId; GroupId = $groupId; Serial = $keyId; IsOem = $isOem; IsUpgrade = $isUpgrade }
     if ($prodObj) { $productId = $prodObj.ProductId }
 }
 

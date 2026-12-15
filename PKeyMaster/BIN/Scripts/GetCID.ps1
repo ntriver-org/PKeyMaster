@@ -365,7 +365,7 @@ if ($IidFile -or ($ExportLogs -and $logRoot)) {
             Write-Color ($f -f "All Succeeded", "Yes") "BgGreen"
         }
         Write-Output ($f -f "Total IIDs", $iidsToCheck.Count)
-        Write-Output ($f -f "Succeeded", $successCount)
+        Write-Color ($f -f "Succeeded", $successCount) "BgGreen"
         Write-Output ($f -f "Failed", $failureCount)
         $elapsed = $batchStopwatch.Elapsed
         $timeStr = if ($elapsed.TotalMinutes -ge 1) {

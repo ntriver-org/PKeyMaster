@@ -458,7 +458,7 @@ if ($KeyFile -or ($ExportLogs -and $logRoot)) {
         Write-Output $lineSeparator
         Write-Output ""
         Write-Output ($f -f "Source", $resolvedKeyFile)
-        Write-Output ($f -f "Total Keys", $keysToCheck.Count)
+        Write-Color ($f -f "Total Keys", $keysToCheck.Count) "BgGreen"
         $elapsed = $batchStopwatch.Elapsed
         $timeStr = if ($elapsed.TotalMinutes -ge 1) {
             "{0} min {1} sec" -f [Math]::Floor($elapsed.TotalMinutes), $elapsed.Seconds
