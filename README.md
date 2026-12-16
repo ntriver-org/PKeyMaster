@@ -31,8 +31,8 @@ irm https://get.ntriver.org/pkeymaster | iex
 
 ---
 
-**Latest version**: 0.4  
-**Release date**: 06-October-2026  
+**Latest version**: 0.5  
+**Release date**: 16-December-2026  
 **Git Mirrors**:  [GitHub](https://github.com/ntriver-org/PKeyMaster) / [Codeberg](https://codeberg.org/ntriver-org/PKeyMaster) / [Tangled](https://tangled.org/windowsaddict.ntriver.org/PKeyMaster)
 
 ---
@@ -44,15 +44,16 @@ irm https://get.ntriver.org/pkeymaster | iex
 ## Features
 
 - **Key Validation**: Validates Microsoft product keys (Windows, Office, VS, etc) from Windows 95 era to the latest releases.
+- **ID Checker**: Decodes and looks up Label ID, Product ID, Extended PID, ActConfig ID, Activation ID, and Part Number.
 - **PKeyConfigsMap**: A large collection of PKeyConfigs and a smart map to quickly search keys.
 - **Key Certification**: Verifies key certification status via `SLCertifyProduct` API.
 - **Key Activation**: Activates keys using `SLActivateProduct` API.
-- **Redeem Status**: Checks redeem key status using `OLSC` API.
+- **Redeem Status**: Checks redeem key status using `OLSC` API and resolves product names.
 - **MAK Count**: Retrieves remaining MAK activation count.
 - **Installation ID (IID)**: Generates IID using `PidGenX.dll`.
-- **Confirmation ID (CID)**: Retrieves CID via the Batch API, with fallback to the Visual API.
+- **Confirmation ID (CID)**: Retrieves CID via the Visual API, with fallback to the Batch API.
 - **Phone Activation (CID)**: Retrieves and deposits CID for eligible products.
-- **PKeyConfig Reader**: Reads and exports PKeyConfig data to CSV.
+- **PKeyConfig Reader**: Reads and exports PKeyConfig data to CSV (with merged CSV support).
 - **Key Scanning**: Finds product keys in text and binary files.
 - **Digital Product ID Scanning**: Detects and reads Digital Product ID blobs in files.
 - **Key Retrieval**: Retrieves Windows and Office keys from the trusted store, registry, and MSDM (BIOS/UEFI).
