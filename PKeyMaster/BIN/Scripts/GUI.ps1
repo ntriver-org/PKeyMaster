@@ -9,6 +9,7 @@
     Long-running tools run via background PowerShell pipelines to keep the UI responsive.
 
 .NOTES
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     The launcher dot-sources this file and supplies Version.
     Requires the full PKeyMaster file layout with all BIN\Scripts\ files and
     supporting libraries in place.

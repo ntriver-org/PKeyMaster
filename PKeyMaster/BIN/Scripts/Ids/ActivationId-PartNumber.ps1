@@ -20,7 +20,7 @@
     Returns a custom PowerShell object containing the matched product properties instead of only writing to the console.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires Libs\Common.psm1 and Libs\Network.psm1.
 
 .EXAMPLE

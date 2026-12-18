@@ -39,7 +39,7 @@
     Path to save DPID binary dumps and API request/response logs.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires Windows Vista SP1+ (build 6001+).
     Requires pidgenx64.dll or pidgenx32.dll in the BIN directory.
     Requires Libs\DigitalProductId.psm1,

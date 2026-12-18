@@ -15,7 +15,7 @@
     the installed products dropdown).
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires GetCID.ps1 for Confirmation ID retrieval.
     Requires Libs\Common.psm1 for shared helper functions.
 

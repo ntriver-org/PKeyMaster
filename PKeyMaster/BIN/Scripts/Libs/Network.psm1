@@ -14,7 +14,7 @@
     This module is intended to be imported via Import-Module, not executed directly.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Uses wget.exe from the BIN directory when available.
 #>
 

@@ -11,7 +11,7 @@
     that do not want the PowerShell window to stay visible.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later. Requires .NET Framework 3.5 or later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires the full PKeyMaster file layout in the expected directory structure.
 #>
 [CmdletBinding()]
@@ -29,7 +29,7 @@ $GuiPath = Join-Path $ScriptRoot 'BIN\Scripts\GUI.ps1'
 $ChecksumFile = Join-Path $ScriptRoot 'checksums.sha256'
 $BaseUrl = 'https://ntriver.org/'
 $GitUrl = 'https://github.com/ntriver-org/PKeyMaster'
-$Version = '0.5'
+$Version = '1.0.0 Dev'
 $StableUpdateCheckVersion = '0.5'
 
 # Pick the right system folder - avoids 32-bit emulation on 64-bit systems
@@ -173,34 +173,43 @@ if ("$env:PROCESSOR_ARCHITECTURE $env:PROCESSOR_ARCHITEW6432" -match 'ARM64' -an
 # Full Language Mode required for Reflection / P/Invoke.
 if ($ExecutionContext.SessionState.LanguageMode.value__ -ne 0) {
     Write-Host "ERROR: PowerShell is not running in Full Language Mode (Current: $($ExecutionContext.SessionState.LanguageMode))." -ForegroundColor Red
-    Show-Msg "${BaseUrl}fix-powershell"
+    Show-Msg "${BaseUrl}guides/fix-powershell"
     return
 }
 
-# Verify .NET 3.5+ works.
+# PowerShell 3.0+ required.
+if (-not $PSVersionTable -or $PSVersionTable.PSVersion.Major -lt 3) {
+    Write-Host "ERROR: PowerShell 3.0 or higher is required (Current: $($PSVersionTable.PSVersion)). Aborting..." -ForegroundColor Red
+    Show-Msg "${BaseUrl}guides/windows-powershell-downloads"
+    return
+}
+
+# Verify .NET 4.0+ works.
 $NetOk = $false
 try {
     $null = [System.Reflection.Assembly]::LoadWithPartialName('System.Web.Extensions')
     $null = [System.Web.Script.Serialization.JavaScriptSerializer].GetMethods()
+    $null = [System.Reflection.Assembly]::LoadWithPartialName('System.Numerics')
+    $null = [System.Numerics.BigInteger]::Zero
     $NetOk = $true
 }
 catch {}
 
 if (-not $NetOk) {
-    if ([Environment]::Version.Major -eq 2) {
-        Write-Host "ERROR: .NET 3.5 Framework is corrupt or missing. Aborting..." -ForegroundColor Red
+    if ([Environment]::Version.Major -lt 4) {
+        Write-Host "ERROR: .NET Framework 4.0 or higher is required. Aborting..." -ForegroundColor Red
         # Check for Embedded SKU to provide specific advice
         if (Test-Path "$SysPath\spp\tokens\skus\Security-SPP-Component-SKU-Embedded") {
             Write-Host "Recommendation: Install .NET Framework 4.8 and Windows Management Framework 5.1" -ForegroundColor Green
         }
-        Show-Msg "${BaseUrl}dotnet-framework-downloads"
+        Show-Msg "${BaseUrl}guides/dotnet-framework-downloads"
     }
     else {
         if (Test-Path "$SysPath\wpeutil.exe") {
             Write-Host "ERROR: WinPE is not supported. Aborting..." -ForegroundColor Red
         }
         else {
-            Write-Host "ERROR: .NET seems to be broken in your system. Aborting..." -ForegroundColor Red
+            Write-Host "ERROR: .NET Framework 4.0+ seems to be broken or missing in your system. Aborting..." -ForegroundColor Red
         }
         Show-Msg "${BaseUrl}troubleshoot"
     }

@@ -54,7 +54,7 @@
     Returns structured PSObjects instead of only writing to the console.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires GetCidBatchApi.ps1 and GetCidVisualApi.ps1 for CID retrieval.
     Requires Libs\Common.psm1 for shared helper functions.
 

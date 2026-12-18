@@ -17,7 +17,7 @@
     Returns structured PSObjects for each discovered product key.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires Administrator rights to stop the Software licensing service if the store is locked.
     Requires Libs\Common.psm1 for shared helper functions.
 

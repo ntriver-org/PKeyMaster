@@ -70,7 +70,7 @@ if %errorlevel% NEQ 0 (
     echo Null service is not running, script may crash...
     echo:
     echo:
-    echo Help link - %helpUrl%fix-service
+    echo Help link - %helpUrl%guides/fix-service
     echo:
     echo:
     ping 127.0.0.1 -n 20
@@ -106,19 +106,19 @@ echo "%PROCESSOR_ARCHITECTURE% %PROCESSOR_ARCHITEW6432%" | find /i "ARM64" 1>nul
     set "psPath=%sysPath%\WindowsPowerShell\v1.0\powershell.exe"
 )
 
-if not exist "%sysPath%\WindowsPowerShell\v1.0\Modules" (
-    set "psError=PowerShell 1.0 is installed on your system."
+if not exist "%sysPath%\WindowsPowerShell\v1.0\Modules\CimCmdlets\CimCmdlets.psd1" (
+    set "psError=ERROR: PowerShell 3.0 or higher is not installed on your system."
 )
 
 if not exist "%psPath%" (
-    set "psError=PowerShell is not installed on your system."
+    set "psError=ERROR: PowerShell is not installed on your system."
 )
 
 if defined psError (
     echo %psError%
-    echo Install PowerShell 2.0 or higher version using the following URL.
+    echo Install PowerShell 3.0 or higher version using the following URL.
     echo:
-    echo Help link - %helpUrl%windows-powershell-downloads
+    echo Help link - %helpUrl%guides/windows-powershell-downloads
     goto done
 )
 

@@ -75,7 +75,7 @@
         Saves directly under: D:\Logs\CurrentKey
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires KeyCheckerPidGenX.ps1 and KeyCheckerPre98.ps1 for key checking.
     Requires Libs\Common.psm1 for shared helper functions.
 

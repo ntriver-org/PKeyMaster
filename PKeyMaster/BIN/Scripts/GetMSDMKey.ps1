@@ -8,7 +8,7 @@
     Available on Windows 8.1+.
 
 .NOTES
-    Compatible with PowerShell 2.0 and later.
+    Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires Windows 8.1+ (build 9600+).
     Requires Libs\Common.psm1 for shared helper functions.
 
