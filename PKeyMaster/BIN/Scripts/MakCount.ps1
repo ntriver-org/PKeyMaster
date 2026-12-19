@@ -239,7 +239,7 @@ Write-Output ""
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         AdvancedPid    = $AdvancedPid
         Result         = if ($res.Success) { "SUCCESS" } else { "FAILED" }
         LogPath        = $LogPath

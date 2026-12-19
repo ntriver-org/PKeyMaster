@@ -197,7 +197,7 @@ if ($PassThru) {
     $results = @()
     foreach ($c in $candidates) {
         $displayGid = if ($null -ne $c.GroupId) { $c.GroupId } else { $GroupId }
-        $results += New-Object PSObject -Property @{
+        $results += [pscustomobject]@{
             LabelId        = $LabelId
             Algorithm      = $c.Algorithm
             GroupId        = $displayGid

@@ -171,7 +171,7 @@ foreach ($q in $queries) {
         # Capture WMI errors (e.g. OSPP class not registered) for reporting at the end
         $errObj = Get-WmiSppError -Exception $_.Exception
         if ($errObj) {
-            $wmiErrors.Add((New-Object PSObject -Property @{
+            $wmiErrors.Add(([pscustomobject]@{
                         ClassName    = $q.ClassName
                         ErrorCode    = $errObj.ErrorCode
                         ErrorMessage = $errObj.ErrorMessage
@@ -228,7 +228,7 @@ foreach ($q in $queries) {
 
             # Build PassThru object for GUI consumption
             if ($PassThru) {
-                $foundProducts.Add((New-Object PSObject -Property @{
+                $foundProducts.Add(([pscustomobject]@{
                             Name           = $item.Name
                             DisplayName    = $item.Name
                             Id             = $item.ID

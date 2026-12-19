@@ -391,7 +391,7 @@ Write-Output ""
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         RedeemKey      = $cleanKey
         Status         = $res.Status
         LogPath        = $LogPath

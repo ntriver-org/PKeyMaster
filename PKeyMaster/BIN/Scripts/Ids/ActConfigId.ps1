@@ -75,38 +75,6 @@ if (-not $scriptDir) { $scriptDir = "." }
 Import-Module "$scriptDir\..\Libs\Common.psm1"
 
 # ===============================================================================================================================
-# Helper bit-manipulation functions
-# ===============================================================================================================================
-
-function Get-BitField($Data, $Offset, $Length) {
-    [int64]$result = 0
-    [int64]$mask = 1
-    $powers = @(1, 2, 4, 8, 16, 32, 64, 128)
-    for ($bit = 0; $bit -lt $Length; $bit++) {
-        $byteIndex = [int][Math]::Floor(($Offset + $bit) / 8)
-        $bitIndex = ($Offset + $bit) % 8
-        if (($Data[$byteIndex] -band $powers[$bitIndex]) -ne 0) {
-            $result = $result -bor $mask
-        }
-        $mask = $mask * 2
-    }
-    return $result
-}
-
-function Write-BitField($Data, $Offset, $Length, [uint64]$Value) {
-    [uint64]$valueMask = 1
-    $powers = @(1, 2, 4, 8, 16, 32, 64, 128)
-    for ($bit = 0; $bit -lt $Length; $bit++) {
-        if (($Value -band $valueMask) -ne 0) {
-            $byteIndex = [int][Math]::Floor(($Offset + $bit) / 8)
-            $bitIndex = ($Offset + $bit) % 8
-            $Data[$byteIndex] = [byte]($Data[$byteIndex] -bor $powers[$bitIndex])
-        }
-        $valueMask = $valueMask * 2
-    }
-}
-
-# ===============================================================================================================================
 # Encode / Decode processing
 # ===============================================================================================================================
 
@@ -149,16 +117,22 @@ if ($mode -eq "Decode") {
         return
     }
 
-    $Upgrade = ([int](Get-BitField $data 0 1) -eq 1)
-    $Serial = Get-BitField $data 1 30
+    # Append a trailing 0x00 byte so BigInteger treats $data as unsigned even when the MSB (bit 103) is set.
+    # https://learn.microsoft.com/en-us/dotnet/api/system.numerics.biginteger.-ctor?view=net-11.0#remarks
+    $unsigned = New-Object byte[] ($data.Length + 1)
+    [Array]::Copy($data, $unsigned, $data.Length)
+    [bigint]$num = New-Object System.Numerics.BigInteger (, $unsigned)
+
+    $Upgrade = (($num -band 1) -eq 1)
+    [int64]$Serial = ($num -shr 1) -band 0x3FFFFFFF
 
     if ($Algorithm -eq "msft2005") {
         $Group = $null
-        $Security = Get-BitField $data 31 20
+        [int64]$Security = ($num -shr 31) -band 0xFFFFF
     }
     else {
-        $Group = [int](Get-BitField $data 31 20)
-        $Security = Get-BitField $data 51 53
+        $Group = [int](($num -shr 31) -band 0xFFFFF)
+        [int64]$Security = ($num -shr 51) -band 0x1FFFFFFFFFFFFF
     }
 }
 else {
@@ -178,6 +152,7 @@ else {
     }
     $ActId = $cleanActId.ToLower()
     $is2009 = ($Algorithm -match "2009")
+    $upgBit = if ($Upgrade) { [bigint]1 } else { [bigint]0 }
 
     if ($is2009) {
         if (-not $PSBoundParameters.ContainsKey('Group') -or $null -eq $Group) {
@@ -185,24 +160,25 @@ else {
             return
         }
         $Algorithm = "msft2009"
-        $data = New-Object byte[] 13
-        $upgVal = if ($Upgrade) { 1 } else { 0 }
-        Write-BitField $data 0 1 ([uint64]$upgVal)
-        Write-BitField $data 1 30 ([uint64][int64]$Serial)
-        Write-BitField $data 31 20 ([uint64][int64]$Group)
-        Write-BitField $data 51 53 ([uint64][int64]$Security)
-        $ActConfigId = "msft2009:{0}&{1}" -f $ActId, [Convert]::ToBase64String($data)
+        $expectedLen = 13
+        [bigint]$num = $upgBit -bor
+        (([bigint]([int64]$Serial -band 0x3FFFFFFF)) -shl 1) -bor
+        (([bigint]([int64]$Group -band 0xFFFFF)) -shl 31) -bor
+        (([bigint]([int64]$Security -band 0x1FFFFFFFFFFFFF)) -shl 51)
     }
     else {
         $Algorithm = "msft2005"
-        $data = New-Object byte[] 12
-        $upgVal = if ($Upgrade) { 1 } else { 0 }
-        Write-BitField $data 0 1 ([uint64]$upgVal)
-        Write-BitField $data 1 30 ([uint64][int64]$Serial)
-        Write-BitField $data 31 20 ([uint64][int64]$Security)
-        $ActConfigId = "msft2005:{0}&{1}" -f $ActId, [Convert]::ToBase64String($data)
+        $expectedLen = 12
         $Group = $null
+        [bigint]$num = $upgBit -bor
+        (([bigint]([int64]$Serial -band 0x3FFFFFFF)) -shl 1) -bor
+        (([bigint]([int64]$Security -band 0xFFFFF)) -shl 31)
     }
+
+    $data = New-Object byte[] $expectedLen
+    $rawBytes = $num.ToByteArray()
+    [Array]::Copy($rawBytes, $data, [Math]::Min($rawBytes.Length, $expectedLen))
+    $ActConfigId = "{0}:{1}&{2}" -f $Algorithm, $ActId, [Convert]::ToBase64String($data)
 }
 
 $productDetails = if ($GetProductDetails -and $null -ne $Group) { Get-ProductDetails -GroupId $Group -KeyId $Serial -Algorithm $Algorithm } else { $null }
@@ -236,7 +212,7 @@ Write-Output ""
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         ActConfigId    = $ActConfigId
         Algorithm      = $Algorithm
         ActivationId   = $ActId

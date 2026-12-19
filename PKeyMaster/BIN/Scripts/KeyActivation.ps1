@@ -282,7 +282,7 @@ Write-Output ""
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         ProductKey     = $ProductKey
         ActConfigId    = $ActConfigId
         ConfigExt      = $ConfigExt

@@ -8,7 +8,7 @@
     Serial, Security, Upgrade, and Extra, and validates the CRC checksum.
 
 .PARAMETER Key
-    The 25-character product key to decode (must contain an 'N').
+    The 25-character product key to decode (must contain exactly one 'N', not as the last character).
 
 .PARAMETER PassThru
     Returns a custom PowerShell object with the decoded properties instead of just writing to the console.
@@ -38,119 +38,70 @@ Import-Module "$scriptDir\Libs\Common.psm1"
 # Product key validation & cleanup
 # ===============================================================================================================================
 
-# PKey2009 keys always contain an 'N' - validate that
+# PKey2009 keys always contain exactly one 'N', never as the last character
 $Key = $Key.Trim().ToUpper()
-$group = '[BCDFGHJKMPQRTVWXY2346789N]{5}'
+$cleanKey = $Key.Replace('-', '')
+$nPos = $cleanKey.IndexOf('N')
+$alphabet = 'BCDFGHJKMPQRTVWXY2346789'
+$group = "[${alphabet}N]{5}"
 
-if ($Key -notmatch "^$group-$group-$group-$group-$group$" -or $Key.IndexOf('N') -lt 0) {
+if ($Key -notmatch "^$group-$group-$group-$group-[${alphabet}N]{4}[$alphabet]$" -or
+    $nPos -lt 0 -or $nPos -ne $cleanKey.LastIndexOf('N')) {
     Write-Color "'$Key' is not a valid PKey2009 key." "BgRed"
     return
 }
-
-$cleanKey = $Key.Replace('-', '')
-$alphabet = 'BCDFGHJKMPQRTVWXY2346789'
 
 # ===============================================================================================================================
 # Base24 decoding
 # ===============================================================================================================================
 
 # The position of 'N' in the key is used as the first digit; the rest follow in order
-$digits = @([int]$cleanKey.IndexOf('N'))
+[bigint]$keyNum = $nPos
 foreach ($ch in $cleanKey.ToCharArray()) {
-    if ($ch -ne 'N') { $digits += [int]$alphabet.IndexOf($ch) }
-}
-
-$kb = New-Object byte[] 16
-foreach ($d in $digits) {
-    $carry = $d
-    for ($i = 0; $i -lt 16; $i++) {
-        $total = $kb[$i] * 24 + $carry
-        $kb[$i] = [byte]($total -band 255)
-        $carry = [int][Math]::Floor($total / 256)
-    }
+    if ($ch -ne 'N') { $keyNum = $keyNum * 24 + $alphabet.IndexOf($ch) }
 }
 
 # ===============================================================================================================================
 # Bit parsing & decoding
 # ===============================================================================================================================
 
-function Get-Bits($Data, $Offset, $Length) {
-    [int64]$result = 0
-    [int64]$mask = 1
-    $bitPowers = @(1, 2, 4, 8, 16, 32, 64, 128)
-    for ($bit = 0; $bit -lt $Length; $bit++) {
-        $byteIndex = [int][Math]::Floor(($Offset + $bit) / 8)
-        $bitIndex = ($Offset + $bit) % 8
-        if (($Data[$byteIndex] -band $bitPowers[$bitIndex]) -ne 0) {
-            $result = $result -bor $mask
-        }
-        $mask = $mask * 2
-    }
-    return $result
-}
-
-function Set-Bits($Data, $Offset, [int64]$Value, $Length) {
-    $bitPowers = @(1, 2, 4, 8, 16, 32, 64, 128)
-    [int64]$mask = 1
-    for ($bit = 0; $bit -lt $Length; $bit++) {
-        $byteIndex = [int][Math]::Floor(($Offset + $bit) / 8)
-        $bitIndex = ($Offset + $bit) % 8
-        if (($Value -band $mask) -ne 0) {
-            $Data[$byteIndex] = [byte]($Data[$byteIndex] -bor $bitPowers[$bitIndex])
-        }
-        $mask = $mask * 2
-    }
-}
-
-$grp = Get-Bits $kb 0 20
-$ser = Get-Bits $kb 20 30
-$sec = Get-Bits $kb 50 53
-$csum = Get-Bits $kb 103 10
-$upg = Get-Bits $kb 113 1
-$ext = Get-Bits $kb 114 1
+[int64]$grp = $keyNum -band 0xFFFFF
+[int64]$ser = ($keyNum -shr 20) -band 0x3FFFFFFF
+[int64]$sec = ($keyNum -shr 50) -band 0x1FFFFFFFFFFFFF
+[int64]$csum = ($keyNum -shr 103) -band 0x3FF
+[int64]$upg = ($keyNum -shr 113) -band 1
+[int64]$ext = ($keyNum -shr 114) -band 1
 
 # ===============================================================================================================================
 # CRC checksum validation
 # ===============================================================================================================================
 
-$mask32 = [int64]([Math]::Pow(2, 32)) - 1
-$bit31 = [int64]([Math]::Pow(2, 31))
-$poly = [int64]79764919
-
-$crcTable = New-Object System.Int64[] 256
-for ($i = 0; $i -lt 256; $i++) {
-    [int64]$cval = [int64]($i * [Math]::Pow(2, 24))
-    for ($b = 0; $b -lt 8; $b++) {
-        if ($cval -band $bit31) {
-            $cval = [int64](($cval * 2) -bxor $poly)
-            $cval = $cval -band $mask32
-        }
-        else {
-            $cval = [int64](($cval * 2) -band $mask32)
-        }
-    }
-    $crcTable[$i] = $cval
-}
-
-function Get-PKey2009Checksum([byte[]]$Data) {
-    [int64]$crc = $mask32
-    foreach ($b in $Data) {
-        [int64]$idx = ([int64][Math]::Truncate($crc / 16777216)) -bxor $b
-        $idx = $idx -band 255
-        $crc = ([int64]($crc * 256)) -bxor $crcTable[$idx]
-        $crc = $crc -band $mask32
-    }
-    return [int](($crc -bxor $mask32) -band 1023)
-}
-
+# Zero checksum (bits 103..112) and unused high bits (115..127)
 $checkBytes = New-Object byte[] 16
-Set-Bits $checkBytes   0 $grp 20
-Set-Bits $checkBytes  20 $ser 30
-Set-Bits $checkBytes  50 $sec 53
-Set-Bits $checkBytes 113 $upg  1
-Set-Bits $checkBytes 114 $ext  1
-$expected = Get-PKey2009Checksum $checkBytes
-$valid = ($csum -eq [int64]$expected)
+$rawBytes = $keyNum.ToByteArray()
+[Array]::Copy($rawBytes, $checkBytes, [Math]::Min($rawBytes.Length, 16))
+$checkBytes[12] = $checkBytes[12] -band 0x7F
+$checkBytes[13] = 0
+$checkBytes[14] = $checkBytes[14] -band 0x06
+$checkBytes[15] = 0
+
+# CRC-32/BZIP2
+$crcPoly = 0x04C11DB7
+$crcMask32 = 0xFFFFFFFFL
+$crcHighBit = 0x80000000L
+
+[uint32]$crc = $crcMask32
+foreach ($byte in $checkBytes) {
+    $crc = $crc -bxor ([uint32]$byte -shl 24)
+    for ($bit = 0; $bit -lt 8; $bit++) {
+        $msbSet = ($crc -band $crcHighBit) -ne 0
+        $crc = $crc -shl 1
+        if ($msbSet) { $crc = $crc -bxor $crcPoly }
+    }
+}
+
+$expected = [int64](($crc -bxor $crcMask32) -band 0x3FF)
+$valid = ($csum -eq $expected)
 
 # ===============================================================================================================================
 # Console output
@@ -181,7 +132,7 @@ Write-Output ""
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         Key           = $Key
         Group         = $grp
         Serial        = $ser

@@ -1254,7 +1254,7 @@ if (Test-Path `$kc) {
             [string]$Path
         )
 
-        return New-Object PSObject -Property @{
+        return [pscustomobject]@{
             Label = $Label
             Mode  = $Mode
             Path  = $Path

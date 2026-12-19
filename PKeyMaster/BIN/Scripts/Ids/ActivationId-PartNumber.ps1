@@ -125,7 +125,7 @@ if ($baseConfigsDir -and (Test-Path -LiteralPath $baseConfigsDir) -and $configsM
         }
 
         if ($info -and $info.Description) {
-            $result = New-Object PSObject -Property @{
+            $result = [pscustomobject]@{
                 Profile      = $entry.Profile
                 Description  = $info.Description
                 Edition      = $info.Edition
@@ -148,7 +148,7 @@ if (-not $result) {
     $token = if ($targetPartNum) { $targetPartNum } else { $targetActId }
     $title = Get-StoreTitleByToken $token
     if ($title) {
-        $result = New-Object PSObject -Property @{
+        $result = [pscustomobject]@{
             Description  = $title
             PartNumber   = $targetPartNum
             ActivationId = $targetActId

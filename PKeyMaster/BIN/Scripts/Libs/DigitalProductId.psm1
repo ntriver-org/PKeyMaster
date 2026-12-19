@@ -68,33 +68,27 @@ function ConvertFrom-DigitalProductId {
 
     if (-not $KeyBytes -or $KeyBytes.Length -lt 15) { return '' }
 
-    $bytes = New-Object byte[] 15
+    # Copy 15 bytes into a 16-byte buffer so BigInteger treats the bytes as unsigned.
+    $bytes = New-Object byte[] 16
     [Array]::Copy($KeyBytes, 0, $bytes, 0, 15)
 
-    # Detect PKey2009 'N' injection flag
-    $byte14 = $bytes[14]
-    $injectN = [Math]::Truncate($byte14 / 8) -band 1
-    $bytes[14] = $byte14 -band 0xF7
+    # Detect and clear PKey2009 'N' injection flag (bit 3 of byte 14)
+    $injectN = ($bytes[14] -shr 3) -band 1
+    $bytes[14] = $bytes[14] -band 0xF7
 
+    [bigint]$num = New-Object System.Numerics.BigInteger (, $bytes)
     $alphabet = 'BCDFGHJKMPQRTVWXY2346789'
-    $key = ''
-    $lastRemainder = 0
+    $chars = New-Object char[] 25
+    [bigint]$remainder = 0
 
-    # Base24 conversion loop
     for ($i = 24; $i -ge 0; $i--) {
-        $remainder = 0
-        for ($j = 14; $j -ge 0; $j--) {
-            $remainder = ($remainder * 256) -bxor $bytes[$j]
-            $bytes[$j] = [Math]::Truncate($remainder / 24)
-            $remainder = $remainder % 24
-        }
-        $key = $alphabet[$remainder] + $key
-        $lastRemainder = $remainder
+        $num = [System.Numerics.BigInteger]::DivRem($num, 24, [ref]$remainder)
+        $chars[$i] = $alphabet[[int]$remainder]
     }
 
-    # Inject 'N' if flag was set (Windows 8+)
+    $key = -join $chars
     if ($injectN -eq 1) {
-        $key = $key.Substring(1).Insert($lastRemainder, 'N')
+        $key = $key.Substring(1).Insert([int]$remainder, 'N')
     }
 
     return $key.Insert(20, '-').Insert(15, '-').Insert(10, '-').Insert(5, '-')
@@ -105,19 +99,16 @@ function ConvertFrom-DigitalProductId {
 # ===============================================================================================================================
 
 function Get-CRC32 {
-    # Standard CRC32 on a byte array.
+    # CRC-32/JAMCRC
     param([byte[]]$Bytes)
-    $poly = [Convert]::ToUInt32(3988292384)
-    $crc = [Convert]::ToUInt32(4294967295)
-    for ($i = 0; $i -lt $Bytes.Length; $i++) {
-        $crc = $crc -bxor $Bytes[$i]
-        for ($j = 0; $j -lt 8; $j++) {
-            if (($crc -band 1) -eq 1) {
-                $crc = [Convert]::ToUInt32([Math]::Truncate($crc / 2)) -bxor $poly
-            }
-            else {
-                $crc = [Convert]::ToUInt32([Math]::Truncate($crc / 2))
-            }
+    $poly = [uint32]0xEDB88320L
+    [uint32]$crc = 0xFFFFFFFFL
+    foreach ($byte in $Bytes) {
+        $crc = $crc -bxor $byte
+        for ($bit = 0; $bit -lt 8; $bit++) {
+            $lsbSet = ($crc -band 1) -ne 0
+            $crc = $crc -shr 1
+            if ($lsbSet) { $crc = $crc -bxor $poly }
         }
     }
     return $crc
@@ -142,8 +133,13 @@ function Test-CDKey256Hash {
     param([byte[]]$Blob)
     if ($Blob.Length -lt 856) { return 'N/A' }
     $sha = [System.Security.Cryptography.SHA256]::Create()
-    $ckb = Get-Bytes $Blob 808 16
-    $computed = $sha.ComputeHash($ckb)
+    try {
+        $ckb = Get-Bytes $Blob 808 16
+        $computed = $sha.ComputeHash($ckb)
+    }
+    finally {
+        $sha.Dispose()
+    }
     $stored = Get-Bytes $Blob 824 32
     if ([BitConverter]::ToString($computed) -eq [BitConverter]::ToString($stored)) { return 'Pass' }
     return 'Fail'
@@ -156,10 +152,15 @@ function Test-Hash256 {
     param([byte[]]$Blob)
     if ($Blob.Length -lt 888) { return 'N/A' }
     $sha = [System.Security.Cryptography.SHA256]::Create()
-    $copy = $Blob.Clone()
-    # The hash field itself is zeroed out during computation
-    [Array]::Clear($copy, 856, 32)
-    $computed = $sha.ComputeHash($copy)
+    try {
+        $copy = $Blob.Clone()
+        # The hash field itself is zeroed out during computation
+        [Array]::Clear($copy, 856, 32)
+        $computed = $sha.ComputeHash($copy)
+    }
+    finally {
+        $sha.Dispose()
+    }
     $stored = Get-Bytes $Blob 856 32
     if ([BitConverter]::ToString($computed) -eq [BitConverter]::ToString($stored)) { return 'Pass' }
     return 'Fail'
@@ -176,7 +177,7 @@ function Get-DigitalProductId2 {
 
     $productId = Get-Unicode -Blob $Blob -Offset 0 -MaxLen $Blob.Length
     if ($productId.Split('-').Length -ne 4) { return $null }
-    return New-Object PSObject -Property @{
+    return [pscustomobject]@{
         BlobSize         = $Blob.Length
         ProductId        = $productId
         ProductId_Offset = "[0-$($Blob.Length - 1)]"
@@ -189,13 +190,13 @@ function Get-DigitalProductId2 {
 function Get-DigitalProductIdV3 {
     # Parse a 164-byte DPID v3 blob.
     param([byte[]]$Blob, [switch]$VerifyHash)
-    if (-not $Blob -or $Blob.Length -lt 8) { return $null }
+    if (-not $Blob -or $Blob.Length -lt 164) { return $null }
 
     $uiSize = Get-UInt32 $Blob 0
     if ($uiSize -ne 164) { return $null }
 
     $cdKeyBytes = Get-Bytes $Blob 52 16
-    $obj = New-Object PSObject -Property @{
+    $obj = [pscustomobject]@{
         BlobSize                        = $Blob.Length
         ProductKey                      = ConvertFrom-DigitalProductId $cdKeyBytes
         UISize                          = $uiSize
@@ -210,7 +211,7 @@ function Get-DigitalProductIdV3 {
         KeyIndex_Offset                 = '[32-35]'
         EditionId                       = Get-Ascii $Blob 36 16
         EditionId_Offset                = '[36-51]'
-        CDKeyBytes                      = [string]::Join(', ', (Get-Bytes $Blob 52 16))
+        CDKeyBytes                      = [string]::Join(', ', $cdKeyBytes)
         CDKeyBytes_Offset               = '[52-67]'
         CloneStatus                     = Get-UInt32 $Blob 68
         CloneStatus_Offset              = '[68-71]'
@@ -266,13 +267,13 @@ function Get-DigitalProductIdV3 {
 function Get-DigitalProductIdV4 {
     # Parse a 1272-byte DPID v4 blob.
     param([byte[]]$Blob, [switch]$VerifyHash)
-    if (-not $Blob -or $Blob.Length -lt 8) { return $null }
+    if (-not $Blob -or $Blob.Length -lt 1272) { return $null }
 
     $uiSize = Get-UInt32 $Blob 0
     if ($uiSize -ne 1272) { return $null }
 
     $cdKeyBytes = Get-Bytes $Blob 808 16
-    $obj = New-Object PSObject -Property @{
+    $obj = [pscustomobject]@{
         BlobSize             = $Blob.Length
         ProductKey           = ConvertFrom-DigitalProductId $cdKeyBytes
         UISize               = $uiSize
@@ -289,11 +290,11 @@ function Get-DigitalProductIdV4 {
         OemId_Offset         = '[264-279]'
         EditionType          = Get-Unicode $Blob 280 520
         EditionType_Offset   = '[280-799]'
-        IsUpgrade            = $(if ($Blob.Length -gt 800) { [byte]$Blob[800] } else { $null })
+        IsUpgrade            = [byte]$Blob[800]
         IsUpgrade_Offset     = '[800-800]'
         ReservedBytes        = [string]::Join(', ', (Get-Bytes $Blob 801 7))
         ReservedBytes_Offset = '[801-807]'
-        CDKeyBytes           = [string]::Join(', ', (Get-Bytes $Blob 808 16))
+        CDKeyBytes           = [string]::Join(', ', $cdKeyBytes)
         CDKeyBytes_Offset    = '[808-823]'
         CDKey256Hash         = [string]::Join(', ', (Get-Bytes $Blob 824 32))
         CDKey256Hash_Offset  = '[824-855]'

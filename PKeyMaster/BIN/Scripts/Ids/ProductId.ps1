@@ -191,7 +191,7 @@ function Get-Pre98ProductDetails {
     }
 
     if ($matched.Count -eq 0) { return $null }
-    return New-Object PSObject -Property @{ Matches = $matched }
+    return [pscustomobject]@{ Matches = $matched }
 }
 
 # ===============================================================================================================================
@@ -512,7 +512,7 @@ Write-Output ""
 if ($PassThru) {
     $results = @()
     foreach ($c in $candidates) {
-        $results += New-Object PSObject -Property @{
+        $results += [pscustomobject]@{
             ProductId      = $ProductId
             Format         = $c.Format
             GroupId        = $c.GroupId

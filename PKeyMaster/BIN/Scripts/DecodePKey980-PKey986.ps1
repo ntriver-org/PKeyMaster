@@ -43,7 +43,8 @@ Import-Module "$scriptDir\Libs\Common.psm1"
 
 $productKey = $productKey.Trim().ToUpper()
 $binkIdHex = $binkIdHex.Trim()
-$group = '[BCDFGHJKMPQRTVWXY2346789]{5}'
+$alphabet = 'BCDFGHJKMPQRTVWXY2346789'
+$group = "[$alphabet]{5}"
 
 if ($productKey -notmatch "^$group-$group-$group-$group-$group$") {
     Write-Color "'$productKey' is not a valid product key format." "BgRed"
@@ -56,65 +57,44 @@ if ($binkIdHex -notmatch '^(?i)(0x)?[0-9a-f]+$') {
 }
 
 $cleanKey = $productKey.Replace('-', '')
-$alphabet = 'BCDFGHJKMPQRTVWXY2346789'
 
 # ===============================================================================================================================
 # Base24 decoding
 # ===============================================================================================================================
 
-# Decode Base24 key into a 16-byte array
-$kb = New-Object byte[] 16
+# Decode Base24 key into a BigInteger
+[bigint]$keyNum = 0
 foreach ($ch in $cleanKey.ToCharArray()) {
-    $carry = $alphabet.IndexOf($ch)
-    for ($i = 0; $i -lt 16; $i++) {
-        $total = $kb[$i] * 24 + $carry
-        $kb[$i] = [byte]($total -band 255)
-        $carry = [int][Math]::Floor($total / 256)
-    }
+    $keyNum = $keyNum * 24 + $alphabet.IndexOf($ch)
 }
 
 # ===============================================================================================================================
 # Bit parsing & decoding
 # ===============================================================================================================================
 
-function Get-Bits($Data, $Offset, $Length) {
-    [int64]$result = 0
-    [int64]$mask = 1
-    $bitPowers = @(1, 2, 4, 8, 16, 32, 64, 128)
-    for ($bit = 0; $bit -lt $Length; $bit++) {
-        $byteIndex = [int][Math]::Floor(($Offset + $bit) / 8)
-        $bitIndex = ($Offset + $bit) % 8
-        if (($Data[$byteIndex] -band $bitPowers[$bitIndex]) -ne 0) {
-            $result = $result -bor $mask
-        }
-        $mask = $mask * 2
-    }
-    return $result
-}
-
 # Determine BINK format (Bink1998 or Bink2002) and extract fields by bits
 $binkId = if ($binkIdHex -match '^0x') { [int]$binkIdHex } else { [int]"0x$binkIdHex" }
 $is2002 = $binkId -ge 0x40
 
-$upg = [int](Get-Bits $kb 0 1)
+$upg = [int]($keyNum -band 1)
 
 if ($is2002) {
     # Bink2002 format (Server 2003)
     $serial = $null
-    $channel = Get-Bits $kb 1 10
+    [int64]$channel = ($keyNum -shr 1) -band 0x3FF
     $seq = $null
-    $hash = Get-Bits $kb 11 31
-    $sig = Get-Bits $kb 42 62
-    $auth = Get-Bits $kb 104 10
+    [int64]$hash = ($keyNum -shr 11) -band 0x7FFFFFFF
+    [int64]$sig = ($keyNum -shr 42) -band 0x3FFFFFFFFFFFFFFF
+    [int64]$auth = ($keyNum -shr 104) -band 0x3FF
     $fmt = "Bink2002"
 }
 else {
     # Bink1998 format (Windows 98 / ME / 2000 / XP)
-    $serial = Get-Bits $kb 1 30
+    [int64]$serial = ($keyNum -shr 1) -band 0x3FFFFFFF
     $channel = [int64][Math]::Floor($serial / 1000000)
     $seq = $serial % 1000000
-    $hash = Get-Bits $kb 31 28
-    $sig = Get-Bits $kb 59 56
+    [int64]$hash = ($keyNum -shr 31) -band 0xFFFFFFF
+    [int64]$sig = ($keyNum -shr 59) -band 0xFFFFFFFFFFFFFF
     $auth = $null
     $fmt = "Bink1998"
 }
@@ -144,7 +124,7 @@ Write-Output "Note: Key is decoded but not verified."
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         Key       = $productKey
         BinkId    = "0x$($binkId.ToString('X2'))"
         Format    = $fmt

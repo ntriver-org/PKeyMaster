@@ -153,7 +153,7 @@ if not exist "!scriptDir!\BIN\Scripts\Launcher.ps1" (
     goto done
 )
 
-"%psPath%" -STA -NoProfile -ExecutionPolicy Bypass -Command ^& "Set-Location -LiteralPath ($env:scriptDir); .\BIN\Scripts\Launcher.ps1 -Launcher"
+"%psPath%" -NoProfile -ExecutionPolicy Bypass -Command ^& "Set-Location -LiteralPath ($env:scriptDir); .\BIN\Scripts\Launcher.ps1 -Launcher"
 
 if %errorlevel% NEQ 0 goto done
 exit /b

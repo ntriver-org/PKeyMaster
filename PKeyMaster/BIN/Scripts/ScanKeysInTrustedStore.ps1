@@ -474,7 +474,7 @@ function Resolve-StoreKeys {
 
         if ($null -ne $CollectedKeys) {
             foreach ($key in $keys) {
-                [void]$CollectedKeys.Add((New-Object PSObject -Property @{
+                [void]$CollectedKeys.Add(([pscustomobject]@{
                             ProductKey     = $key
                             ProductName    = $null
                             Description    = $null
@@ -515,7 +515,7 @@ function Resolve-StoreKeys {
     catch {
         $errObj = Get-WmiSppError -Exception $_.Exception
         if ($errObj -and $null -ne $Errors) {
-            $Errors.Add((New-Object PSObject -Property @{
+            $Errors.Add(([pscustomobject]@{
                         ClassName    = $WmiClass
                         ErrorCode    = $errObj.ErrorCode
                         ErrorMessage = $errObj.ErrorMessage
@@ -545,7 +545,7 @@ function Resolve-StoreKeys {
         Write-Output ''
 
         if ($null -ne $CollectedKeys) {
-            [void]$CollectedKeys.Add((New-Object PSObject -Property @{
+            [void]$CollectedKeys.Add(([pscustomobject]@{
                         ProductKey     = $key
                         ProductName    = $product[0]
                         Description    = $product[1]
@@ -566,7 +566,7 @@ function Resolve-StoreKeys {
         if ($null -ne $CollectedKeys) {
             $unmatchedStatus = if ($UnmatchedLabel -match 'Previously') { 'Previously Installed' } else { 'Unmatched' }
             foreach ($prevKey in $previous) {
-                [void]$CollectedKeys.Add((New-Object PSObject -Property @{
+                [void]$CollectedKeys.Add(([pscustomobject]@{
                             ProductKey     = $prevKey
                             ProductName    = $null
                             Description    = $null

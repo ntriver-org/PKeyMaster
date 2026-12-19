@@ -249,7 +249,7 @@ function Resolve-KeyRoute([string]$Key, [string]$Mode) {
         $result = "Incorrect mode is selected"
     }
 
-    return New-Object PSObject -Property @{
+    return [pscustomobject]@{
         Key    = $normalizedKey
         Type   = $keyType
         Result = $result

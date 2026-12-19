@@ -216,14 +216,6 @@ if (-not $NetOk) {
     return
 }
 
-# WinForms requires STA (Single-Threaded Apartment) mode.
-if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
-    Write-Host "ERROR: PowerShell is not running in STA mode." -ForegroundColor Red
-    Write-Host "Please launch PKeyMaster using PKeyMaster.cmd." -ForegroundColor Green
-    Show-Msg "${BaseUrl}troubleshoot"
-    return
-}
-
 # ===============================================================================================================================
 # TLS 1.2 Check
 # ===============================================================================================================================

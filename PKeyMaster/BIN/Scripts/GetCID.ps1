@@ -137,7 +137,7 @@ function Invoke-CidApi([string]$ScriptPath, [string]$IID, [string]$LogFolder) {
         if ($apiLines.Count -gt 0) { $apiLines += ($f -f "Query Time", ("{0:N3} s" -f $queryStopwatch.Elapsed.TotalSeconds)) }
     }
 
-    return New-Object PSObject -Property @{
+    return [pscustomobject]@{
         Object = $apiObj
         Lines  = $apiLines
     }
@@ -302,7 +302,7 @@ foreach ($iid in $iidsToCheck) {
 
     # Build PassThru object
     if ($PassThru) {
-        $passThruObjects += New-Object PSObject -Property @{
+        $passThruObjects += [pscustomobject]@{
             InstallationId    = $iid
             VisualResult      = if ($visualObj) { $visualObj.Result } else { $null }
             VisualCID         = if ($visualObj) { $visualObj.CID } else { $null }

@@ -242,7 +242,7 @@ function Get-WmiSppError {
         $msg = $ex.Message
     }
 
-    return New-Object PSObject -Property @{
+    return [pscustomobject]@{
         ErrorCode    = $hres
         ErrorMessage = $msg
     }
@@ -417,7 +417,7 @@ function Get-PKeyConfigInfo {
         if ($pkNode) { $algId = $pkNode.InnerText.Trim() }
     }
 
-    return New-Object PSObject -Property @{
+    return [pscustomobject]@{
         Description  = Get-NodeText $matchedCfg 'ProductDescription'
         Edition      = Get-NodeText $matchedCfg 'EditionId'
         EULA         = $eula
@@ -585,7 +585,7 @@ function Get-ProductDetails {
         param($productMatches = @(), $profileName = $null, $configPath = $null, $algoId = $null)
         $isBlocked, $isRandomized = Get-PreVistaKeyRangeStatus -GroupId $gId -KeyId $kId -ProductDetails $productMatches
         $is2002 = if ($algoId) { $algoId -match "986" } else { $gId -ge 0x40 }
-        return New-Object PSObject -Property @{
+        return [pscustomobject]@{
             Profile      = $profileName
             ConfigPath   = $configPath
             Matches      = $productMatches
@@ -610,7 +610,7 @@ function Get-ProductDetails {
                 $csv = if ($checkCsv) { @(Get-PreVistaProductMatch $gId $kId) } else { @() }
                 return (& $createPreVistaObj $csv $profileName $cfgPath $info.AlgorithmId)
             }
-            return New-Object PSObject -Property @{
+            return [pscustomobject]@{
                 Profile     = $profileName
                 ConfigPath  = $cfgPath
                 AlgorithmId = $info.AlgorithmId
@@ -619,7 +619,7 @@ function Get-ProductDetails {
         }
 
         $isPreVistaAlgo = $info.AlgorithmId -match "980|986"
-        return New-Object PSObject -Property @{
+        return [pscustomobject]@{
             Profile      = $profileName
             ConfigPath   = $cfgPath
             Description  = $info.Description
@@ -642,7 +642,7 @@ function Get-ProductDetails {
         $info = Get-PKeyConfigInfo -FilePath $PKeyConfigPath -GroupId $gId -KeyId $kId
         $cfgResult = & $buildPKeyConfigObj $info $PKeyConfigPath $ProfileName $true $true
         if ($cfgResult) { return $cfgResult }
-        return New-Object PSObject -Property @{ LabelId = $labelId }
+        return [pscustomobject]@{ LabelId = $labelId }
     }
 
     # 1. Search PreVistaRanges.csv first for stable pre-Vista products (BinkID_Dec 0..137)
@@ -693,7 +693,7 @@ function Get-ProductDetails {
     }
 
     # 4. Fallback for unmapped / post-Vista keys
-    return New-Object PSObject -Property @{
+    return [pscustomobject]@{
         LabelId = $labelId
     }
 }

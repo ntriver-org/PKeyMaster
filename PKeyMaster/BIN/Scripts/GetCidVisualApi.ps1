@@ -394,7 +394,7 @@ if ($logStatus) {
 # ===============================================================================================================================
 
 if ($PassThru) {
-    New-Object PSObject -Property @{
+    [pscustomobject]@{
         InstallationId = $InstallationId
         Result         = if ($res.Success) { "SUCCESS" } else { "FAILED" }
         CID            = $res.CID
