@@ -1527,16 +1527,35 @@ if (Test-Path `$kc) {
         AutoSize     = $true
         Padding      = New-Padding -Left (Get-ScaledDpi 6) -Top 0 -Right (Get-ScaledDpi 6) -Bottom 0
     }
+    $rightNavPanel = New-WinFormsControl -TypeName 'FlowLayoutPanel' -Properties @{
+        Dock         = 'Right'
+        WrapContents = $false
+        AutoSize     = $true
+        Padding      = New-Padding -Left 0 -Top 0 -Right 0 -Bottom 0
+    }
+    $navButtonHeight = Get-ScaledDpi 30
+    $navIconFont = New-UiFont -FontNames @('Segoe UI', 'Tahoma') -Size 13
+    $clearTabButton = New-FormButton -Text ([string][char]0x21BB) -Tooltip 'Clear output and reset the active tab to its default state.' -Width $navButtonHeight -Height $navButtonHeight
+    $clearTabButton.Font = $navIconFont
+    $clearTabButton.Margin = New-Padding -Left 0 -Top 0 -Right (Get-ScaledDpi 4) -Bottom 0
+    $clearTabButton.TabStop = $false
+
+    $tabButtons = New-Object 'System.Collections.Generic.List[System.Windows.Forms.RadioButton]'
+    $aboutTabButton = $null
     for ($tabIndex = 0; $tabIndex -lt $mainTabControl.TabPages.Count; $tabIndex++) {
         $tabPage = $mainTabControl.TabPages[$tabIndex]
-        $tabButtonWidth = [Math]::Max((Get-ScaledDpi 88), ((Get-TextWidth -Text $tabPage.Text) + (Get-ScaledDpi 22)))
+        $isAboutTab = ($tabPage -eq $aboutTabPage)
+        $tabButtonWidth = if ($isAboutTab) { $navButtonHeight } else { [Math]::Max((Get-ScaledDpi 88), ((Get-TextWidth -Text $tabPage.Text) + (Get-ScaledDpi 22))) }
+        $tabButtonText = if ($isAboutTab) { [string][char]0x24D8 } else { $tabPage.Text }
+        $tabRightMargin = if ($isAboutTab) { 0 } else { Get-ScaledDpi 2 }
         $tabButton = New-WinFormsControl -TypeName 'RadioButton' -Properties @{
-            Text       = $tabPage.Text
+            Text       = $tabButtonText
             Appearance = 'Button'
+            AutoCheck  = $false
             FlatStyle  = 'System'
             TextAlign  = 'MiddleCenter'
-            Size       = New-Size -Width $tabButtonWidth -Height (Get-ScaledDpi 30)
-            Margin     = New-Padding -Left 0 -Top 0 -Right (Get-ScaledDpi 2) -Bottom 0
+            Size       = New-Size -Width $tabButtonWidth -Height $navButtonHeight
+            Margin     = New-Padding -Left 0 -Top 0 -Right $tabRightMargin -Bottom 0
             TabStop    = $false
             Checked    = ($tabIndex -eq 0)
         }
@@ -1544,14 +1563,19 @@ if (Test-Path `$kc) {
         $tabButton.Add_Click({
                 $mainTabControl.SelectedIndex = $selectedTabIndex
             }.GetNewClosure())
-        $tabStripPanel.Controls.Add($tabButton)
+        $tabButtons.Add($tabButton)
+        if ($isAboutTab) {
+            $tabButton.Font = $navIconFont
+            Add-ControlTooltip -Control $tabButton -Text 'About PKeyMaster'
+            $aboutTabButton = $tabButton
+        }
+        else {
+            $tabStripPanel.Controls.Add($tabButton)
+        }
     }
 
-    $clearTabButton = New-FormButton -Text ([string][char]0x21BB) -Tooltip 'Clear output and reset the active tab to its default state.' -Width (Get-ScaledDpi 30) -Height (Get-ScaledDpi 30)
-    $clearTabButton.Font = New-UiFont -FontNames @('Segoe UI', 'Tahoma') -Size 13
-    $clearTabButton.Dock = 'Right'
-    $clearTabButton.TabStop = $false
-    $topNavPanel.Controls.AddRange(@($tabStripPanel, $clearTabButton))
+    $rightNavPanel.Controls.AddRange(@($clearTabButton, $aboutTabButton))
+    $topNavPanel.Controls.AddRange(@($tabStripPanel, $rightNavPanel))
 
     $keyCheckerTopPanel = New-FormPanel -Height (Get-ScaledDpi 144)
     $keyLabel = New-FormLabel -Text 'Key(s)'
@@ -2180,8 +2204,8 @@ if (Test-Path `$kc) {
             Update-Layout
         })
     $mainTabControl.Add_SelectedIndexChanged({
-            if ($mainTabControl.SelectedIndex -ge 0 -and $mainTabControl.SelectedIndex -lt $tabStripPanel.Controls.Count) {
-                $tabStripPanel.Controls[$mainTabControl.SelectedIndex].Checked = $true
+            for ($i = 0; $i -lt $tabButtons.Count; $i++) {
+                $tabButtons[$i].Checked = ($i -eq $mainTabControl.SelectedIndex)
             }
             $selectedTab = $mainTabControl.SelectedTab
             $selectedOutputBox = if ($selectedTab) { $tabOutputMap[$selectedTab] } else { $null }
