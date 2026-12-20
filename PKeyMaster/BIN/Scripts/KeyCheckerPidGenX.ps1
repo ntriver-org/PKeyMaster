@@ -5,7 +5,7 @@
 .DESCRIPTION
     This script loads the PidGenX DLL, iterates through PKeyConfig files to find a
     matching configuration, and extracts full key metadata including Product ID,
-    Extended PID, Activation ID, key type, algorithm, and decoded bit fields.
+    Extended PID, Activation ID, PKey ID, key type, algorithm, and decoded bit fields.
     Optionally performs certification, activation, MAK count, and CID retrieval.
 
 .PARAMETER ProductKey
@@ -509,11 +509,18 @@ if ($algorithmId -match "980|986") {
 
 # ===============================================================================================================================
 
-# PKey2005/2009 ActConfig ID and Installation ID
+# PKey2005/2009 PKey ID, ActConfig ID, and Installation ID
 
 if ($algorithmId -match "2005|2009") {
     $isPKey2005 = $algorithmId -match "2005"
     if ($isPKey2005) { $pkey2005Security = Read-PidGenXPKey2005Security }
+
+    # PKey ID (Windows Vista uses a different formula and is not included yet)
+    if (-not ($isPKey2005 -and ($details.Profile -match "Vista" -or $details.Description -match "Vista"))) {
+        $pkeyIdObj = Invoke-PassThruScript "Ids\PKeyId.ps1" @{ Encode = $true; ProductKey = $ProductKey; Algorithm = $algorithmId }
+        if ($pkeyIdObj -and $pkeyIdObj.PKeyId) { $pkeyId = $pkeyIdObj.PKeyId }
+    }
+
     if ($hasFullDetails) {
         $actParams = if ($isPKey2005) {
             @{ Encode = $true; Algorithm = "PKey2005"; ActId = $details.ActivationId; Upgrade = $isUpgrade; Serial = $keyId; Security = $pkey2005Security }
@@ -524,6 +531,7 @@ if ($algorithmId -match "2005|2009") {
         $actObj = Invoke-PassThruScript "Ids\ActConfigId.ps1" $actParams
         if ($actObj -and $actObj.ActConfigId) { $pkActConfigId = $actObj.ActConfigId }
     }
+
     if ($details.ConfigPath -and ($GetInstallationId -or $GetConfirmationId)) {
         $iid = Invoke-GetInstallationId $ProductKey $details.ConfigPath
     }
@@ -597,6 +605,7 @@ if ($details.LabelId) { Write-Output ($f -f "Label ID", $details.LabelId) }
 if ($productId) { Write-Output ($f -f "Product ID", $productId) }
 if ($algorithmId) { Write-Output ($f -f "Algorithm ID", $algorithmId) }
 if ($details.ActivationId) { Write-Output ($f -f "Activation ID", $details.ActivationId) }
+if ($pkeyId) { Write-Output ($f -f "PKey ID", $pkeyId) }
 if ($advPid) { Write-Output ($f -f "Extended PID", $advPid) }
 if ($iid) { Write-Output ($f -f "Installation ID", $iid) }
 if ($pkActConfigId) { Write-Output ($f -f "ActConfig ID", $pkActConfigId) }

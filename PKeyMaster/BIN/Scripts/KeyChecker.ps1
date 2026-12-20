@@ -126,7 +126,7 @@ $colsPidGenX = @(
     "Product Key", "Profile", "Result", "Randomized PID",
     "Description", "Product Match", "Edition", "Key Type", "EULA", "Upgrade Key",
     "Bink", "Group ID", "Key ID", "Channel ID", "Sequence", "Hash", "Auth", "Signature", "Security", "PKey2009 Extra",
-    "License Type", "Part number", "Label ID", "Product ID", "Algorithm ID", "Activation ID", "Extended PID", "Installation ID", "ActConfig ID",
+    "License Type", "Part number", "Label ID", "Product ID", "Algorithm ID", "Activation ID", "PKey ID", "Extended PID", "Installation ID", "ActConfig ID",
     "Key Certification", "Cert Error Code", "Cert Error Msg",
     "Key Activation", "Act Error Code", "Act Error Msg",
     "MAK Count", "MAK Error Code", "MAK Error Msg",
