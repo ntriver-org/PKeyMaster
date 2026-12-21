@@ -120,8 +120,9 @@ function Invoke-DPIDFileScan {
         $str = Get-DigitalProductIdDisplay -Blob $blobs[$i] -VerifyHash:$VerifyHash
         $header = if ($blobs.Count -gt 1) { "[$FilePath] (DPID $($i + 1)/$($blobs.Count))" } else { "[$FilePath] (1 DPID)" }
         Write-Color $header "BgGreen"
-        Write-Output "$str`r`n$lineSeparator"
-        $formattedStrs += "$header`r`n$str`r`n$lineSeparator"
+        $str -split "`r?`n"
+        Write-Output $lineSeparator
+        $formattedStrs += "$header`r`n$(Remove-OutputMarkup $str)`r`n$lineSeparator"
     }
 
     if ($Logs -and $LogRoot) {
@@ -148,7 +149,8 @@ $tracker = @{
 }
 $logRoot = if ($Logs) {
     Join-Path ([Environment]::GetFolderPath("Desktop")) ("PKeyMaster-Logs\ScanDPID\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss_fff"))
-} else { '' }
+}
+else { '' }
 
 if ($File -and $Folder) {
     Write-Color "Error: Specify either -File or -Folder, not both." "BgRed"; return

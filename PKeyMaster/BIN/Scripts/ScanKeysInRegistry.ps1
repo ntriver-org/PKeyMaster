@@ -67,48 +67,13 @@ if ([Environment]::OSVersion.Version.Build -lt 6001) {
 # ===============================================================================================================================
 
 function Format-RegistryKeyResult {
-    # Build a formatted string from a parsed DPID result.
+    # Print a formatted DPID result with registry path and value name.
     param([string]$Path, [string]$ValueName, [psobject]$ParsedObj)
-    
-    $f = "{0,-18}: {1}"
+
+    $f = "{0,-24} : {1}"
     Write-Output ($f -f "Registry Path", ($Path -replace '^HKEY_LOCAL_MACHINE', 'HKLM'))
     Write-Output ($f -f "Value", $ValueName)
-    if ($null -ne $ParsedObj.BlobSize) { Write-Output ($f -f "BlobSize", $ParsedObj.BlobSize) }
-    if ($null -ne $ParsedObj.UISize) { Write-Output ($f -f "UISize", $ParsedObj.UISize) }
-    if ($null -ne $ParsedObj.MajorVersion) { Write-Output ($f -f "DPID Version", $ParsedObj.MajorVersion) }
-    if ($ParsedObj.ProductKey) {
-        if (($ParsedObj.ProductKey -replace '-', '') -match '^B+$') {
-            Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgRed"
-            Write-Color ($f -f "Note", "Key has been cleared (MAK/OEM key or manually cleared)") "FgYellow"
-        }
-        else {
-            Write-Color ($f -f "Product Key", $ParsedObj.ProductKey) "BgGreen"
-        }
-    }
-    if ($ParsedObj.ProductId) { Write-Output ($f -f "Product ID", $ParsedObj.ProductId) }
-    if ($ParsedObj.AdvancedPid) { Write-Output ($f -f "Extended PID", $ParsedObj.AdvancedPid) }
-    if ($ParsedObj.ActivationId) { Write-Output ($f -f "Activation ID", $ParsedObj.ActivationId) }
-    if ($ParsedObj.EditionType) { Write-Output ($f -f "Edition", $ParsedObj.EditionType) }
-    if ($ParsedObj.EditionId) { Write-Output ($f -f "Part number", $ParsedObj.EditionId) }
-    if ($ParsedObj.KeyType) { Write-Output ($f -f "Key Type", $ParsedObj.KeyType) }
-    if ($null -ne $ParsedObj.Lt) { Write-Output ($f -f "License Type", $ParsedObj.Lt) }
-    if ($ParsedObj.EULA) { Write-Output ($f -f "EULA", $ParsedObj.EULA) }
-    if ($null -ne $ParsedObj.KeyIndex) { Write-Output ($f -f "Group ID", $ParsedObj.KeyIndex) }
-    if ($ParsedObj.OemId) { Write-Output ($f -f "Oem Id", $ParsedObj.OemId) }
-    if ($null -ne $ParsedObj.IsUpgrade) {
-        Write-Output ($f -f "Upgrade Key", $(if ($ParsedObj.IsUpgrade -eq 1) { "Yes" } else { "No" }))
-    }
-    if ($ParsedObj.Time) { Write-Output ($f -f "Install Time", $ParsedObj.Time) }
-    foreach ($check in @(
-            @("CRC32 Check", $ParsedObj.CRC32Check),
-            @("CDKeySHA256 Check", $ParsedObj.CDKey256HashCheck),
-            @("SHA256 Check", $ParsedObj.Hash256Check)
-        )) {
-        if ($check[1]) {
-            $line = $f -f $check[0], $check[1]
-            if ($check[1] -eq 'Pass') { Write-Output $line } else { Write-Color $line "BgRed" }
-        }
-    }
+    (Get-DigitalProductIdFormatted -Obj $ParsedObj) -split "`r?`n"
 }
 
 # ===============================================================================================================================

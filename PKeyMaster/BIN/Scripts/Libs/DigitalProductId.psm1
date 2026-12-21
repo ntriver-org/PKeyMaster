@@ -178,10 +178,9 @@ function Get-DigitalProductId2 {
     $productId = Get-Unicode -Blob $Blob -Offset 0 -MaxLen $Blob.Length
     if ($productId.Split('-').Length -ne 4) { return $null }
     return [pscustomobject]@{
-        BlobSize         = $Blob.Length
-        ProductId        = $productId
-        ProductId_Offset = "[0-$($Blob.Length - 1)]"
-        MajorVersion     = 2
+        BlobSize     = $Blob.Length
+        ProductId    = $productId
+        MajorVersion = 2
     }
 }
 
@@ -196,70 +195,42 @@ function Get-DigitalProductIdV3 {
     if ($uiSize -ne 164) { return $null }
 
     $cdKeyBytes = Get-Bytes $Blob 52 16
-    $obj = [pscustomobject]@{
-        BlobSize                        = $Blob.Length
-        ProductKey                      = ConvertFrom-DigitalProductId $cdKeyBytes
-        UISize                          = $uiSize
-        UISize_Offset                   = '[0-3]'
-        MajorVersion                    = Get-UInt16 $Blob 4
-        MajorVersion_Offset             = '[4-5]'
-        MinorVersion                    = Get-UInt16 $Blob 6
-        MinorVersion_Offset             = '[6-7]'
-        ProductId                       = Get-Ascii $Blob 8 24
-        ProductId_Offset                = '[8-31]'
-        KeyIndex                        = Get-UInt32 $Blob 32
-        KeyIndex_Offset                 = '[32-35]'
-        EditionId                       = Get-Ascii $Blob 36 16
-        EditionId_Offset                = '[36-51]'
-        CDKeyBytes                      = [string]::Join(', ', $cdKeyBytes)
-        CDKeyBytes_Offset               = '[52-67]'
-        CloneStatus                     = Get-UInt32 $Blob 68
-        CloneStatus_Offset              = '[68-71]'
-        Time                            = (New-Object System.DateTime -ArgumentList @(1970, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)).AddSeconds((Get-UInt32 $Blob 72)).ToString('yyyy-MM-dd HH:mm:ss')
-        Time_Offset                     = '[72-75]'
-        Random                          = Get-UInt32 $Blob 76
-        Random_Offset                   = '[76-79]'
-        Lt                              = Get-UInt32 $Blob 80
-        Lt_Offset                       = '[80-83]'
-        LicenseData0                    = Get-UInt32 $Blob 84
-        LicenseData0_Offset             = '[84-87]'
-        LicenseData1                    = Get-UInt32 $Blob 88
-        LicenseData1_Offset             = '[88-91]'
-        OemId                           = Get-Ascii $Blob 92 8
-        OemId_Offset                    = '[92-99]'
-        BundleId                        = Get-UInt32 $Blob 100
-        BundleId_Offset                 = '[100-103]'
-        HardwareIdStatic                = Get-Ascii $Blob 104 8
-        HardwareIdStatic_Offset         = '[104-111]'
-        HardwareIdTypeStatic            = Get-UInt32 $Blob 112
-        HardwareIdTypeStatic_Offset     = '[112-115]'
-        BiosChecksumStatic              = Get-UInt32 $Blob 116
-        BiosChecksumStatic_Offset       = '[116-119]'
-        VolumeSerialStatic              = Get-UInt32 $Blob 120
-        VolumeSerialStatic_Offset       = '[120-123]'
-        TotalRamStatic                  = Get-UInt32 $Blob 124
-        TotalRamStatic_Offset           = '[124-127]'
-        VideoBiosChecksumStatic         = Get-UInt32 $Blob 128
-        VideoBiosChecksumStatic_Offset  = '[128-131]'
-        HardwareIdDynamic               = Get-Ascii $Blob 132 8
-        HardwareIdDynamic_Offset        = '[132-139]'
-        HardwareIdTypeDynamic           = Get-UInt32 $Blob 140
-        HardwareIdTypeDynamic_Offset    = '[140-143]'
-        BiosChecksumDynamic             = Get-UInt32 $Blob 144
-        BiosChecksumDynamic_Offset      = '[144-147]'
-        VolumeSerialDynamic             = Get-UInt32 $Blob 148
-        VolumeSerialDynamic_Offset      = '[148-151]'
-        TotalRamDynamic                 = Get-UInt32 $Blob 152
-        TotalRamDynamic_Offset          = '[152-155]'
-        VideoBiosChecksumDynamic        = Get-UInt32 $Blob 156
-        VideoBiosChecksumDynamic_Offset = '[156-159]'
-        CRC32                           = Get-UInt32 $Blob 160
-        CRC32_Offset                    = '[160-163]'
+    $props = [ordered]@{
+        BlobSize                 = $Blob.Length
+        ProductKey               = ConvertFrom-DigitalProductId $cdKeyBytes
+        UISize                   = $uiSize
+        MajorVersion             = Get-UInt16 $Blob 4
+        MinorVersion             = Get-UInt16 $Blob 6
+        ProductId                = Get-Ascii $Blob 8 24
+        KeyIndex                 = Get-UInt32 $Blob 32
+        EditionId                = Get-Ascii $Blob 36 16
+        CDKeyBytes               = [string]::Join(', ', $cdKeyBytes)
+        CloneStatus              = Get-UInt32 $Blob 68
+        Time                     = (New-Object System.DateTime -ArgumentList @(1970, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)).AddSeconds((Get-UInt32 $Blob 72)).ToString('yyyy-MM-dd HH:mm:ss')
+        Random                   = Get-UInt32 $Blob 76
+        Lt                       = Get-UInt32 $Blob 80
+        LicenseData0             = Get-UInt32 $Blob 84
+        LicenseData1             = Get-UInt32 $Blob 88
+        OemId                    = Get-Ascii $Blob 92 8
+        BundleId                 = Get-UInt32 $Blob 100
+        HardwareIdStatic         = Get-Ascii $Blob 104 8
+        HardwareIdTypeStatic     = Get-UInt32 $Blob 112
+        BiosChecksumStatic       = Get-UInt32 $Blob 116
+        VolumeSerialStatic       = Get-UInt32 $Blob 120
+        TotalRamStatic           = Get-UInt32 $Blob 124
+        VideoBiosChecksumStatic  = Get-UInt32 $Blob 128
+        HardwareIdDynamic        = Get-Ascii $Blob 132 8
+        HardwareIdTypeDynamic    = Get-UInt32 $Blob 140
+        BiosChecksumDynamic      = Get-UInt32 $Blob 144
+        VolumeSerialDynamic      = Get-UInt32 $Blob 148
+        TotalRamDynamic          = Get-UInt32 $Blob 152
+        VideoBiosChecksumDynamic = Get-UInt32 $Blob 156
+        CRC32                    = Get-UInt32 $Blob 160
     }
     if ($VerifyHash) {
-        $obj | Add-Member -MemberType NoteProperty -Name 'CRC32Check' -Value (Test-CRC32 $Blob)
+        $props.Insert(2, 'CRC32Check', (Test-CRC32 $Blob))
     }
-    return $obj
+    return [pscustomobject]$props
 }
 
 # ===============================================================================================================================
@@ -273,45 +244,30 @@ function Get-DigitalProductIdV4 {
     if ($uiSize -ne 1272) { return $null }
 
     $cdKeyBytes = Get-Bytes $Blob 808 16
-    $obj = [pscustomobject]@{
-        BlobSize             = $Blob.Length
-        ProductKey           = ConvertFrom-DigitalProductId $cdKeyBytes
-        UISize               = $uiSize
-        UISize_Offset        = '[0-3]'
-        MajorVersion         = Get-UInt16 $Blob 4
-        MajorVersion_Offset  = '[4-5]'
-        MinorVersion         = Get-UInt16 $Blob 6
-        MinorVersion_Offset  = '[6-7]'
-        AdvancedPid          = Get-Unicode $Blob 8 128
-        AdvancedPid_Offset   = '[8-135]'
-        ActivationId         = Get-Unicode $Blob 136 128
-        ActivationId_Offset  = '[136-263]'
-        OemId                = Get-Unicode $Blob 264 16
-        OemId_Offset         = '[264-279]'
-        EditionType          = Get-Unicode $Blob 280 520
-        EditionType_Offset   = '[280-799]'
-        IsUpgrade            = [byte]$Blob[800]
-        IsUpgrade_Offset     = '[800-800]'
-        ReservedBytes        = [string]::Join(', ', (Get-Bytes $Blob 801 7))
-        ReservedBytes_Offset = '[801-807]'
-        CDKeyBytes           = [string]::Join(', ', $cdKeyBytes)
-        CDKeyBytes_Offset    = '[808-823]'
-        CDKey256Hash         = [string]::Join(', ', (Get-Bytes $Blob 824 32))
-        CDKey256Hash_Offset  = '[824-855]'
-        Hash256              = [string]::Join(', ', (Get-Bytes $Blob 856 32))
-        Hash256_Offset       = '[856-887]'
-        EditionId            = Get-Unicode $Blob 888 128
-        EditionId_Offset     = '[888-1015]'
-        KeyType              = Get-Unicode $Blob 1016 128
-        KeyType_Offset       = '[1016-1143]'
-        EULA                 = Get-Unicode $Blob 1144 128
-        EULA_Offset          = '[1144-1271]'
+    $props = [ordered]@{
+        BlobSize      = $Blob.Length
+        ProductKey    = ConvertFrom-DigitalProductId $cdKeyBytes
+        UISize        = $uiSize
+        MajorVersion  = Get-UInt16 $Blob 4
+        MinorVersion  = Get-UInt16 $Blob 6
+        AdvancedPid   = Get-Unicode $Blob 8 128
+        ActivationId  = Get-Unicode $Blob 136 128
+        OemId         = Get-Unicode $Blob 264 16
+        EditionType   = Get-Unicode $Blob 280 520
+        IsUpgrade     = [byte]$Blob[800]
+        ReservedBytes = [string]::Join(', ', (Get-Bytes $Blob 801 7))
+        CDKeyBytes    = [string]::Join(', ', $cdKeyBytes)
+        CDKey256Hash  = [string]::Join(', ', (Get-Bytes $Blob 824 32))
+        Hash256       = [string]::Join(', ', (Get-Bytes $Blob 856 32))
+        EditionId     = Get-Unicode $Blob 888 128
+        KeyType       = Get-Unicode $Blob 1016 128
+        EULA          = Get-Unicode $Blob 1144 128
     }
     if ($VerifyHash) {
-        $obj | Add-Member -MemberType NoteProperty -Name 'CDKey256HashCheck' -Value (Test-CDKey256Hash $Blob)
-        $obj | Add-Member -MemberType NoteProperty -Name 'Hash256Check' -Value (Test-Hash256 $Blob)
+        $props.Insert(2, 'CDKey256HashCheck', (Test-CDKey256Hash $Blob))
+        $props.Insert(3, 'Hash256Check', (Test-Hash256 $Blob))
     }
-    return $obj
+    return [pscustomobject]$props
 }
 
 # ===============================================================================================================================
@@ -341,32 +297,41 @@ function Get-DigitalProductId {
 # ===============================================================================================================================
 
 function Get-DigitalProductIdFormatted {
-    # Turns a parsed DPID object into a readable offset:property:value listing.
+    # Turns a parsed DPID object into a readable property:value listing.
     param([psobject]$Obj)
     if (-not $Obj) { return "" }
-    
-    # Filter to get main properties and sort by their corresponding _Offset value
-    $sortedProps = $Obj.psobject.properties | Where-Object { $_.Name -notmatch '_Offset$' } | Sort-Object {
-        $off = $Obj."$($_.Name)_Offset"
-        if ($off -match '\[([0-9]+)-') { return [int]$matches[1] }
-        return -1
-    }
-    
+
+    $props = $Obj.psobject.properties
+
     # Calculate padding for alignment
-    $maxOffLen = 11
     $maxPropLen = 24
-    foreach ($p in $sortedProps) {
-        $off = $Obj."$($p.Name)_Offset"
-        if ($off -and $off.Length -gt $maxOffLen) { $maxOffLen = $off.Length }
+    foreach ($p in $props) {
         if ($p.Name.Length -gt $maxPropLen) { $maxPropLen = $p.Name.Length }
     }
 
     # Generate formatted lines (foreach directly emits to array, avoiding slow += operations)
-    $lines = foreach ($p in $sortedProps) {
-        $off = $Obj."$($p.Name)_Offset"
-        if (-not $off) { $off = "[-]" }
-        
-        "{0} : {1} : {2}" -f $off.PadLeft($maxOffLen), $p.Name.PadRight($maxPropLen), $p.Value
+    $lines = foreach ($p in $props) {
+        if ($p.Name -eq 'UISize' -or ($p.Name -eq 'ProductId' -and -not $Obj.UISize)) {
+            ""
+        }
+
+        $line = "{0} : {1}" -f $p.Name.PadRight($maxPropLen), $p.Value
+
+        if ($p.Name -eq 'ProductKey' -and $p.Value) {
+            if (($p.Value -replace '-', '') -match '^B+$') {
+                Write-Color $line "BgRed"
+                Write-Color ("{0} : {1}" -f "Note".PadRight($maxPropLen), "Key has been cleared (MAK/OEM key or manually cleared)") "FgYellow"
+            }
+            else {
+                Write-Color $line "BgGreen"
+            }
+        }
+        elseif (@('CRC32Check', 'CDKey256HashCheck', 'Hash256Check') -contains $p.Name -and $p.Value -and $p.Value -ne 'Pass') {
+            Write-Color $line "BgRed"
+        }
+        else {
+            $line
+        }
     }
     
     return ($lines -join "`r`n")
