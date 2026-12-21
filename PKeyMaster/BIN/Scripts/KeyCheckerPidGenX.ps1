@@ -515,11 +515,10 @@ if ($algorithmId -match "2005|2009") {
     $isPKey2005 = $algorithmId -match "2005"
     if ($isPKey2005) { $pkey2005Security = Read-PidGenXPKey2005Security }
 
-    # PKey ID (Windows Vista uses a different formula and is not included yet)
-    if (-not ($isPKey2005 -and ($details.Profile -match "Vista" -or $details.Description -match "Vista"))) {
-        $pkeyIdObj = Invoke-PassThruScript "Ids\PKeyId.ps1" @{ Encode = $true; ProductKey = $ProductKey; Algorithm = $algorithmId }
-        if ($pkeyIdObj -and $pkeyIdObj.PKeyId) { $pkeyId = $pkeyIdObj.PKeyId }
-    }
+    # PKey ID
+    $isVista = $isPKey2005 -and ($details.Profile -match "Vista" -or $details.Description -match "Vista")
+    $pkeyIdObj = Invoke-PassThruScript "Ids\PKeyId.ps1" @{ Encode = $true; ProductKey = $ProductKey; Vista = $isVista }
+    if ($pkeyIdObj -and $pkeyIdObj.PKeyId) { $pkeyId = $pkeyIdObj.PKeyId }
 
     if ($hasFullDetails) {
         $actParams = if ($isPKey2005) {
