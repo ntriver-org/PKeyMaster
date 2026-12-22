@@ -6235,12 +6235,11 @@
 	},
 	{
 		"Profile": "Exchange Server Subscription Edition",
-		"Path": "Apps\\Production\\Exchange Server\\Exchange Server Subscription Edition\\ProductKeyConfig.xml",
+		"Path": "Apps\\Production\\Exchange Server\\Exchange Server Subscription Edition\\pkeyconfig.xrm-ms",
 		"Algorithms": {
 			"PKey2009": {
-				"4336": [[0, 998999999]],
-				"4337": [[0, 998999999]],
-				"4832": [[0, 998999999]]
+				"5199": [[0, 999999998]],
+				"5200": [[0, 999999998]]
 			},
 			"PKey2005": {},
 			"PKey986-980": {}

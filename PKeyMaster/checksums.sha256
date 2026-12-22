@@ -30,7 +30,7 @@ fd745ff60586b6ab559e092c609b4a768bfd805e4b9b9844362479d43b310a19 *BIN\PKeyConfig
 a2cc02ea0a8ff3d9dce5b82492776b71cfdb3e0a504686839285b35387dca741 *BIN\PKeyConfigs\Apps\Production\Exchange Server\Exchange Server 2013\ProductKeyConfig.xml
 86b3a395606d09cbde979be432b6b070800769155c26bf8bfa012f52b02cbdc3 *BIN\PKeyConfigs\Apps\Production\Exchange Server\Exchange Server 2016\productkeyconfig.xml
 8dbb0e4536af9a7a7681a5e0ff8cf49723b12072f72d3e731a1b59139abe5f40 *BIN\PKeyConfigs\Apps\Production\Exchange Server\Exchange Server 2019\ProductKeyConfig.xml
-8dbb0e4536af9a7a7681a5e0ff8cf49723b12072f72d3e731a1b59139abe5f40 *BIN\PKeyConfigs\Apps\Production\Exchange Server\Exchange Server Subscription Edition\ProductKeyConfig.xml
+0862fb85d924ae097527041ba6c689d72b5c077fad8b9ead9940df5de6389768 *BIN\PKeyConfigs\Apps\Production\Exchange Server\Exchange Server Subscription Edition\pkeyconfig.xrm-ms
 9a553835005617bf749a0727a8bf59de509c30a3d01156034351d00ea5bff9f6 *BIN\PKeyConfigs\Apps\Production\Expression\Expression Studio 1\pkeyconfig.xrm-ms
 046922f821870cd656900eaa0d25d1d2eee24ced8cd3a84501dabed86ca93c5e *BIN\PKeyConfigs\Apps\Production\Expression\Expression Studio 2\prs-pkeyconfig.xrm-ms
 672186015a1363035fa4903fd3fe7bd2e6e62787e5686571be3fd89d60909d6b *BIN\PKeyConfigs\Apps\Production\Expression\Expression Studio 3\prs-pkeyconfig.xrm-ms
@@ -178,7 +178,7 @@ d74dfb370a19a2adb41bb9880935c0a8db9d475b81edf383427023bd81d15c55 *BIN\PKeyConfig
 d758ff8c9511aad5648b429bc74c076438cee26a8778a8b0db53b498cd4bcbf4 *BIN\PKeyConfigs\Windows - Server\Production\Main\7601 - Windows 7 - Server 2008 R2\pkeyconfig.xrm-ms
 d310e0c0e45d08db12a6010954ffd6400154a206060cb7910af52697aef31be0 *BIN\PKeyConfigs\Windows - Server\Production\Main\9200 - Windows 8 - Server 2012\pkeyconfig.xrm-ms
 b8e8b0ff5c1066562497aede3702089c248382c5d38cd26a70ecfbc8fea90aeb *BIN\PKeyConfigs\Windows - Server\Production\Main\9600 - Windows 8.1 - Server 2012 R2\pkeyconfig.xrm-ms
-819c318bdda617d7140db8c93eab66b404ae37bd129cddeb338eaba1791bc6d7 *BIN\PKeyConfigsMap.json
+db81d999b0c44a4a96b9a2e99d43faed8eb0cbb06886e4c21905f6f586e84866 *BIN\PKeyConfigsMap.json
 89bc2d22e2d162a3981d224702f6c2ffe9fdfe13be58282d0d16a98d15f37034 *BIN\PreVistaRanges.csv
 c622301660b0f5568d81dffe24a156866643b5f3da89b070f471db21ac1e636d *BIN\PublishLicense.xml
 2b88cf6348dac23173953f3cbe15b389ab42fcb276be72a1a162c101cc6b731f *BIN\Scripts\DecodePKey2009.ps1
