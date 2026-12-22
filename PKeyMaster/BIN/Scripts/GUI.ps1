@@ -1192,7 +1192,6 @@ if (Test-Path `$kc) {
         "`r`n  [c:White:-]Activation    [c:Gainsboro:-]- Activates the key via SLActivateProduct API (consumes activation slot)." +
         "`r`n  [c:White:-]MAK Count     [c:Gainsboro:-]- Checks the remaining MAK activation count via Batch API." +
         "`r`n  [c:White:-]Redeem Status [c:Gainsboro:-]- Checks the status of a redeem key via the OLSC API." +
-        "`r`n  [c:White:-]IID           [c:Gainsboro:-]- Retrieves the IID via PidGenX.dll." +
         "`r`n  [c:White:-]CID           [c:Gainsboro:-]- Retrieves the CID via Visual/Batch API (consumes activation slot)." +
         "`r`n  [c:White:-]Logs          [c:Gainsboro:-]- Saves the results to the Desktop.`r`n" +
         "`r`n [c:Gainsboro:-]Enter a key (e.g., [c:#B2E8AD:-]NJCF7-PW8QT-3324D-688JX-2YV66[c:Gainsboro:-]) and click Check.`r`n" +
@@ -1212,11 +1211,12 @@ if (Test-Path `$kc) {
         & $restoreBox $iidCidOutputBox $iidCidText
 
         $idCheckerText = "[c:White:#2B6CB0] ID Checker `r`n" +
-        "`r`n [c:Gainsboro:-]Decodes Microsoft ID strings to reveal product licensing details.`r`n" +
+        "`r`n [c:Gainsboro:-]Decodes ID strings to reveal product licensing details.`r`n" +
         "`r`n[c:White:#2B6CB0] Available options: " +
         "`r`n  [c:White:-]ActConfig ID        [c:Gainsboro:-]- Decodes ActConfig ID." +
         "`r`n  [c:White:-]Activation ID       [c:Gainsboro:-]- Looks up Activation ID in PKeyConfigs with Store API fallback." +
         "`r`n  [c:White:-]Part Number         [c:Gainsboro:-]- Looks up Part Number in PKeyConfigs with Store API fallback." +
+        "`r`n  [c:White:-]Installation ID     [c:Gainsboro:-]- Decodes 54-digit or 63-digit Installation ID (IID)." +
         "`r`n  [c:White:-]Label ID            [c:Gainsboro:-]- Decodes Label ID." +
         "`r`n  [c:White:-]Product ID          [c:Gainsboro:-]- Decodes 20-digit Product ID (PID)." +
         "`r`n  [c:White:-]Extended Product ID [c:Gainsboro:-]- Decodes Extended Product ID (EPID).`r`n" +
@@ -1592,11 +1592,10 @@ if (Test-Path `$kc) {
     $activationCheckBox = New-FormCheckBox -Text 'Activation' -Tooltip 'Activates the key via SLActivateProduct API (consumes activation slot). Works with Windows Vista / Office 2010 and later keys.' -AutoSize $false
     $makCountCheckBox = New-FormCheckBox -Text 'MAK Count' -Tooltip 'Checks the remaining MAK activation count via Batch API. Works with Windows Vista / Office 2010 and later Volume:MAK keys. The MAK count does not guarantee a key is valid for activation. Check the certification status to verify.' -AutoSize $false
     $redeemStatusCheckBox = New-FormCheckBox -Text 'Redeem Status' -Tooltip 'Checks the status of a redeem key via the OLSC API.' -AutoSize $false
-    $installationIdCheckBox = New-FormCheckBox -Text 'IID' -Tooltip 'Retrieves the IID via PidGenX.dll. Works with PKey2005/2009 keys.' -AutoSize $false
     $confirmationIdCheckBox = New-FormCheckBox -Text 'CID' -Tooltip 'Retrieves the CID via Visual/Batch API (consumes activation slot). Works with Windows Vista / Office 2010 and later keys.' -AutoSize $false
     $keyLogsCheckBox = New-FormCheckBox -Text 'Logs' -Tooltip 'Saves the result files and the request and response logs to the PKeyMaster-Logs folder on the Desktop.' -AutoSize $false
     $checkKeyButton = New-FormButton -Text 'Check' -Tooltip 'Checks the key using the selected profile and options.'
-    $keyCheckerTopPanel.Controls.AddRange(@($keyLabel, $keyTextBox, $keyFileLabel, $keyFileTextBox, $profileLabel, $profileComboBox, $certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $installationIdCheckBox, $confirmationIdCheckBox, $keyLogsCheckBox, $checkKeyButton))
+    $keyCheckerTopPanel.Controls.AddRange(@($keyLabel, $keyTextBox, $keyFileLabel, $keyFileTextBox, $profileLabel, $profileComboBox, $certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $confirmationIdCheckBox, $keyLogsCheckBox, $checkKeyButton))
 
     $keyCheckerBottomPanel = New-FormPanel
     $keyCheckerOutputBox = New-OutputBox
@@ -1628,19 +1627,20 @@ if (Test-Path `$kc) {
     $iidCidBottomPanel.Controls.Add($iidCidOutputBox)
     $iidCidTabPage.Controls.AddRange(@($iidCidBottomPanel, $iidCidTopPanel))
 
-    $idCheckerTopPanel = New-FormPanel -Height (Get-ScaledDpi 144)
+    $idCheckerTopPanel = New-FormPanel -Height (Get-ScaledDpi 176)
     $idCheckerIdLabel = New-FormLabel -Text 'ID'
-    $idCheckerIdTextBox = New-FormTextBox -Tooltip 'Enter or paste an ID string (Label ID, Product ID, Extended PID, ActConfig ID, Activation ID, or Part Number).' -UseMonospaceFont $true
-    $checkLabelIdButton = New-FormButton -Text 'Check Label ID' -Tooltip 'Checks a Microsoft Label ID string.'
-    $checkProductIdButton = New-FormButton -Text 'Check Product ID' -Tooltip 'Checks a Microsoft Product ID string (Windows 95, Office 95, and all newer versions).'
-    $checkExtendedProductIdButton = New-FormButton -Text 'Check Extended Product ID' -Tooltip 'Checks a Microsoft Extended Product ID string.'
-    $checkActConfigIdButton = New-FormButton -Text 'Check ActConfig ID' -Tooltip 'Checks a Microsoft ActConfig ID string (Windows Vista, Office 2010, and all newer versions).'
-    $checkActivationIdButton = New-FormButton -Text 'Check Activation ID' -Tooltip 'Looks up a Microsoft Activation ID GUID in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
+    $idCheckerIdTextBox = New-FormTextBox -Tooltip 'Enter or paste an ID string (Label ID, Product ID, Extended PID, ActConfig ID, Activation ID, Part Number, or Installation ID).' -UseMonospaceFont $true
+    $checkLabelIdButton = New-FormButton -Text 'Check Label ID' -Tooltip 'Checks a Label ID string.'
+    $checkProductIdButton = New-FormButton -Text 'Check Product ID' -Tooltip 'Checks a Product ID string (Windows 95, Office 95, and all newer versions).'
+    $checkExtendedProductIdButton = New-FormButton -Text 'Check Extended Product ID' -Tooltip 'Checks an Extended Product ID string.'
+    $checkActConfigIdButton = New-FormButton -Text 'Check ActConfig ID' -Tooltip 'Checks an ActConfig ID string (Windows Vista, Office 2010, and all newer versions).'
+    $checkActivationIdButton = New-FormButton -Text 'Check Activation ID' -Tooltip 'Looks up an Activation ID GUID in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
     $checkPartNumberButton = New-FormButton -Text 'Check Part Number' -Tooltip 'Looks up a product part number in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
+    $checkInstallationIdButton = New-FormButton -Text 'Check Installation ID' -Tooltip 'Checks an Installation ID string (54-digit PKey2005 or 63-digit PKey2009).'
     $idCheckerSeparator = New-WinFormsControl -TypeName 'Label' -Properties @{ AutoSize = $false; BorderStyle = 'Fixed3D' }
     $idCheckerTopPanel.Controls.AddRange(@(
             $idCheckerIdLabel, $idCheckerIdTextBox,
-            $checkActConfigIdButton, $checkActivationIdButton, $checkPartNumberButton,
+            $checkActConfigIdButton, $checkActivationIdButton, $checkPartNumberButton, $checkInstallationIdButton,
             $checkLabelIdButton, $checkProductIdButton, $checkExtendedProductIdButton,
             $idCheckerSeparator
         ))
@@ -1783,7 +1783,7 @@ if (Test-Path `$kc) {
             $keyCheckerTabPage {
                 $keyTextBox.Text = ''
                 $keyFileTextBox.Text = $browsePlaceholder
-                foreach ($cb in @($certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $installationIdCheckBox, $confirmationIdCheckBox, $keyLogsCheckBox)) {
+                foreach ($cb in @($certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $confirmationIdCheckBox, $keyLogsCheckBox)) {
                     $cb.Checked = $false
                 }
                 $profileState['CustomPath'] = ''
@@ -1846,7 +1846,7 @@ if (Test-Path `$kc) {
         Set-LabeledControlBounds -Label $keyFileLabel -Control $keyFileTextBox -Top $keyRow2Top -LabelWidth $keyLabelWidth -ControlLeft $keyInputLeft -ControlWidth $keyInputWidth
         Set-LabeledControlBounds -Label $profileLabel -Control $profileComboBox -Top $keyRow3Top -LabelWidth $keyLabelWidth -ControlLeft $keyInputLeft -ControlWidth $keyInputWidth
         $checkKeyButton.SetBounds($checkKeyButtonLeft, $keyRow3Top, $checkKeyButtonWidth, $controlHeight)
-        Set-CheckboxRowBounds -CheckBoxes @($certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $installationIdCheckBox, $confirmationIdCheckBox) -Left $keyInputLeft -Top $keyRow4Top -Width $keyInputWidth -Gap 2
+        Set-CheckboxRowBounds -CheckBoxes @($certificationCheckBox, $activationCheckBox, $makCountCheckBox, $redeemStatusCheckBox, $confirmationIdCheckBox) -Left $keyInputLeft -Top $keyRow4Top -Width $keyInputWidth -Gap 2
         $logsPreferredWidth = [Math]::Min($checkKeyButtonWidth, $keyLogsCheckBox.PreferredSize.Width)
         $logsLeft = $checkKeyButtonLeft + [int][Math]::Round(($checkKeyButtonWidth - $logsPreferredWidth) / 2)
         $keyLogsCheckBox.SetBounds($logsLeft, $keyRow4Top, $logsPreferredWidth, $controlHeight)
@@ -1881,6 +1881,7 @@ if (Test-Path `$kc) {
         $idCheckerRow2Top = $idCheckerRow1Top + $rowStep
         $idCheckerRow3Top = $idCheckerRow2Top + $rowStep
         $idCheckerRow4Top = $idCheckerRow3Top + $rowStep
+        $idCheckerRow5Top = $idCheckerRow4Top + $rowStep
 
         $idCheckerLabelWidth = Get-MaxTextWidth -Controls @($idCheckerIdLabel) -Minimum (Get-ScaledDpi 60) -Extra (Get-ScaledDpi 6)
         $idCheckerInputLeft = $uiPadding + $idCheckerLabelWidth + $labelGap
@@ -1895,7 +1896,7 @@ if (Test-Path `$kc) {
         $idCheckerCol2Width = ($idCheckerInputLeft + $idCheckerInputWidth) - $idCheckerCol2Left
 
         $idCheckerSeparatorTop = $idCheckerRow2Top
-        $idCheckerSeparatorHeight = ($idCheckerRow4Top + $controlHeight) - $idCheckerRow2Top
+        $idCheckerSeparatorHeight = ($idCheckerRow5Top + $controlHeight) - $idCheckerRow2Top
 
         $checkActConfigIdButton.SetBounds($idCheckerCol1Left, $idCheckerRow2Top, $idCheckerCol1Width, $controlHeight)
         $checkLabelIdButton.SetBounds($idCheckerCol2Left, $idCheckerRow2Top, $idCheckerCol2Width, $controlHeight)
@@ -1903,6 +1904,7 @@ if (Test-Path `$kc) {
         $checkProductIdButton.SetBounds($idCheckerCol2Left, $idCheckerRow3Top, $idCheckerCol2Width, $controlHeight)
         $checkPartNumberButton.SetBounds($idCheckerCol1Left, $idCheckerRow4Top, $idCheckerCol1Width, $controlHeight)
         $checkExtendedProductIdButton.SetBounds($idCheckerCol2Left, $idCheckerRow4Top, $idCheckerCol2Width, $controlHeight)
+        $checkInstallationIdButton.SetBounds($idCheckerCol1Left, $idCheckerRow5Top, $idCheckerCol1Width, $controlHeight)
         $idCheckerSeparator.SetBounds($idCheckerSeparatorLeft, $idCheckerSeparatorTop, (Get-ScaledDpi 2), $idCheckerSeparatorHeight)
 
         $readerRow1Top = $uiPadding
@@ -2342,13 +2344,7 @@ if (Test-Path `$kc) {
                 if ($activationCheckBox.Checked) { $arguments['KeyActivation'] = $true }
                 if ($makCountCheckBox.Checked) { $arguments['MAKCount'] = $true }
                 if ($redeemStatusCheckBox.Checked) { $arguments['RedeemStatus'] = $true }
-                if ($confirmationIdCheckBox.Checked) {
-                    $arguments['GetInstallationId'] = $true
-                    $arguments['GetConfirmationId'] = $true
-                }
-                elseif ($installationIdCheckBox.Checked) {
-                    $arguments['GetInstallationId'] = $true
-                }
+                if ($confirmationIdCheckBox.Checked) { $arguments['GetConfirmationId'] = $true }
                 if ($keyLogsCheckBox.Checked) { $arguments['ExportLogs'] = $true }
 
                 $keyCheckerControls = @(
@@ -2359,7 +2355,6 @@ if (Test-Path `$kc) {
                     $activationCheckBox,
                     $makCountCheckBox,
                     $redeemStatusCheckBox,
-                    $installationIdCheckBox,
                     $confirmationIdCheckBox,
                     $keyLogsCheckBox,
                     $checkKeyButton
@@ -2463,6 +2458,7 @@ if (Test-Path `$kc) {
         $checkActConfigIdButton,
         $checkActivationIdButton,
         $checkPartNumberButton,
+        $checkInstallationIdButton,
         $checkLabelIdButton,
         $checkProductIdButton,
         $checkExtendedProductIdButton
@@ -2505,6 +2501,12 @@ if (Test-Path `$kc) {
     $checkPartNumberButton.Add_Click({
             Invoke-UiAction {
                 Start-IdCheckTask -ScriptName 'Ids\ActivationId-PartNumber.ps1' -ArgumentKey 'PartNumber'
+            }
+        })
+
+    $checkInstallationIdButton.Add_Click({
+            Invoke-UiAction {
+                Start-IdCheckTask -ScriptName 'Ids\InstallationId.ps1' -ArgumentKey 'InstallationId' -Decode
             }
         })
 

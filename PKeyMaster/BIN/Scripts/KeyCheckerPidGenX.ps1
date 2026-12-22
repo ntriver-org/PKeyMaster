@@ -17,9 +17,6 @@
 .PARAMETER ManualProfileName
     Manual profile name to display (used with ManualPKeyConfigPath).
 
-.PARAMETER GetInstallationId
-    Enables Installation ID retrieval via GetPKeyData.
-
 .PARAMETER KeyCertification
     Enables key certification via the SL certification service.
 
@@ -42,11 +39,10 @@
     Compatible with PowerShell 3.0 (.NET Framework 4.0) and later.
     Requires Windows Vista SP1+ (build 6001+).
     Requires pidgenx64.dll or pidgenx32.dll in the BIN directory.
-    Requires Libs\DigitalProductId.psm1,
-    KeyCertification.ps1, KeyActivation.ps1, MakCount.ps1, RedeemStatus.ps1, GetCID.ps1,
-    DecodePKey2009.ps1, DecodePKey980-PKey986.ps1, Ids\*.ps1 for features.
-    Requires PKeyConfigsMap.json and PreVistaRanges.csv in the application root.
-    Requires Libs\Common.psm1 for shared helper functions.
+    Requires Libs\Common.psm1 and Libs\DigitalProductId.psm1 for shared helpers.
+    Requires PKeyConfigsMap.json and PreVistaRanges.csv in the BIN directory.
+    Requires KeyCertification.ps1, KeyActivation.ps1, MakCount.ps1, RedeemStatus.ps1,
+    GetCID.ps1, DecodePKey2009.ps1, DecodePKey980-PKey986.ps1, and Ids\*.ps1.
 
 .EXAMPLE
     .\KeyCheckerPidGenX.ps1 -ProductKey "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
@@ -62,7 +58,6 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$ManualProfileName,
 
-    [switch]$GetInstallationId,
     [switch]$KeyCertification,
     [switch]$KeyActivation,
     [switch]$RedeemStatus,
@@ -112,10 +107,7 @@ if (-not $pidGenXNativeType) {
     try {
         $TB = $(if ($PSEdition -eq 'Core') { [System.Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly((New-Object System.Reflection.AssemblyName('PidGenXAssembly')), 1) } else { [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object System.Reflection.AssemblyName('PidGenXAssembly')), 1) }).DefineDynamicModule('PidGenXModule').DefineType($typeName)
 
-        $iidParams = @([string], [string], [string], [string], [UInt64], [string].MakeByRefType(), [string].MakeByRefType(), [string].MakeByRefType(), [string].MakeByRefType(), [IntPtr])
-
         [void]$TB.DefinePInvokeMethod('PidGenX', $dllPath, 22, 1, [int], @([string], [string], [string], [string], [IntPtr], [IntPtr], [IntPtr]), 1, 3).SetImplementationFlags(128)
-        [void]$TB.DefinePInvokeMethod('GetPKeyData', $dllPath, 22, 1, [int], $iidParams, 1, 3).SetImplementationFlags(128)
         [void]$TB.DefinePInvokeMethod('GetModuleHandle', 'kernel32.dll', 22, 1, [IntPtr], @([string]), 1, 3).SetImplementationFlags(128)
 
         $pidGenXNativeType = $TB.CreateType()
@@ -284,25 +276,6 @@ function Read-PidGenXPKey2005Security {
     $securityPtr = [IntPtr]($hModule.ToInt64() + $securityOffset)
     try { return [System.Runtime.InteropServices.Marshal]::ReadInt32($securityPtr) }
     catch { return $null }
-}
-
-# ===============================================================================================================================
-
-function Invoke-GetInstallationId($Key, $Config) {
-    # Get IID from GetPKeyData for this key and config.
-    $IID = ""
-    $Edition = ""
-    $Channel = ""
-    $Partnum = ""
-    $HWID = 0
-
-    # Call GetPKeyData
-    $hr = $pidGenXNativeType::GetPKeyData($Key, $Config, "00000", $null, $HWID, [ref]$IID, [ref]$Edition, [ref]$Channel, [ref]$Partnum, [IntPtr]::Zero)
-
-    if ($hr -eq 0 -and $IID) {
-        return $IID
-    }
-    return ""
 }
 
 # ===============================================================================================================================
@@ -520,6 +493,12 @@ if ($algorithmId -match "2005|2009") {
     $pkeyIdObj = Invoke-PassThruScript "Ids\PKeyId.ps1" @{ Encode = $true; ProductKey = $ProductKey; Vista = $isVista }
     if ($pkeyIdObj -and $pkeyIdObj.PKeyId) { $pkeyId = $pkeyIdObj.PKeyId }
 
+    # Installation ID (uses HWID = 0)
+    $iidSec = if ($isPKey2005) { $pkey2005Security } else { $pkey2009DecodedSecurity }
+    $iidObj = if ($null -ne $iidSec) { Invoke-PassThruScript "Ids\InstallationId.ps1" @{ Encode = $true; Algorithm = $algorithmId; Group = $groupId; Serial = $keyId; Security = $iidSec; Upgrade = $isUpgrade } }
+    if ($iidObj -and $iidObj.InstallationId) { $iid = $iidObj.InstallationId }
+
+    # ActConfig ID
     if ($hasFullDetails) {
         $actParams = if ($isPKey2005) {
             @{ Encode = $true; Algorithm = "PKey2005"; ActId = $details.ActivationId; Upgrade = $isUpgrade; Serial = $keyId; Security = $pkey2005Security }
@@ -529,10 +508,6 @@ if ($algorithmId -match "2005|2009") {
         }
         $actObj = Invoke-PassThruScript "Ids\ActConfigId.ps1" $actParams
         if ($actObj -and $actObj.ActConfigId) { $pkActConfigId = $actObj.ActConfigId }
-    }
-
-    if ($details.ConfigPath -and ($GetInstallationId -or $GetConfirmationId)) {
-        $iid = Invoke-GetInstallationId $ProductKey $details.ConfigPath
     }
 }
 

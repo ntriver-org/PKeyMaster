@@ -31,9 +31,6 @@
 .PARAMETER MAKCount
     Enables MAK remaining count query.
 
-.PARAMETER GetInstallationId
-    Enables Installation ID retrieval via GetPKeyData.
-
 .PARAMETER GetConfirmationId
     Enables Confirmation ID retrieval via the VisualApi, with BatchApi fallback.
 
@@ -95,7 +92,6 @@ param(
     [switch]$KeyActivation,
     [switch]$RedeemStatus,
     [switch]$MAKCount,
-    [switch]$GetInstallationId,
     [switch]$GetConfirmationId,
     [ValidateSet('Automatic', 'PidGenX', 'Pre-98')]
     [string]$KeyCheckMode = 'Automatic',
@@ -340,7 +336,6 @@ if ($KeyCertification) { $pidGenXParams['KeyCertification'] = $true }
 if ($KeyActivation) { $pidGenXParams['KeyActivation'] = $true }
 if ($RedeemStatus) { $pidGenXParams['RedeemStatus'] = $true }
 if ($MAKCount) { $pidGenXParams['MAKCount'] = $true }
-if ($GetInstallationId) { $pidGenXParams['GetInstallationId'] = $true }
 if ($GetConfirmationId) { $pidGenXParams['GetConfirmationId'] = $true }
 
 # ===============================================================================================================================
