@@ -197,6 +197,20 @@ function Remove-IidMod7Checksum([string]$CleanIid) {
 }
 
 # ===============================================================================================================================
+
+function Test-IidFormat([byte[]]$PlainBytes, [string]$Format) {
+    switch ($Format) {
+        "PKey2005" {
+            return ($PlainBytes.Length -eq 19 -and $PlainBytes[0] -eq 1 -and ($PlainBytes[7] -band 0xF8) -eq 0)
+        }
+        "PKey2009" {
+            return ($PlainBytes.Length -eq 22 -and ($PlainBytes[19] -band 0xF0) -eq 0 -and $PlainBytes[20] -eq 0 -and $PlainBytes[21] -eq 0)
+        }
+    }
+    return $false
+}
+
+# ===============================================================================================================================
 # Encode / Decode processing
 # ===============================================================================================================================
 
@@ -211,11 +225,13 @@ $note = $null
 if ($Decode) {
     $cleanIid = if ($InstallationId) { $InstallationId -replace '[\s-]', '' } else { '' }
     if ($cleanIid -notmatch '^(?:[0-9]{54}|[0-9]{63})$') {
-        Write-Color "'$InstallationId' is not a valid 54-digit or 63-digit Installation ID." "BgRed"
+        Write-Color "$InstallationId" "BgRed"
+        Write-Color "This is not a valid 54-digit or 63-digit Installation ID." "BgRed"
         return
     }
     if (-not (Test-IidMod7 $cleanIid)) {
-        Write-Color "'$InstallationId' failed mod-7 checksum verification." "BgRed"
+        Write-Color "$InstallationId" "BgRed"
+        Write-Color "This failed mod-7 checksum verification." "BgRed"
         return
     }
 
@@ -228,6 +244,11 @@ if ($Decode) {
         $iidEnc = $iidEnc -shr 3
         $encBytes = ConvertTo-FixedBytes $iidEnc 22
         $rawBytes = Invoke-IidFeistel $encBytes -Decrypt
+        if (-not (Test-IidFormat $rawBytes $Algorithm)) {
+            Write-Color "$InstallationId" "BgRed"
+            Write-Color "This does not appear to be a valid $Algorithm Installation ID." "BgRed"
+            return
+        }
         [bigint]$raw = ConvertFrom-UnsignedBytes $rawBytes
 
         [int64]$secLow = $raw -band 0xFFFFFFF
@@ -242,6 +263,11 @@ if ($Decode) {
     else {
         $encBytes = ConvertTo-FixedBytes $iidEnc 19
         $rawBytes = Invoke-IidFeistel $encBytes -Decrypt
+        if (-not (Test-IidFormat $rawBytes $Algorithm)) {
+            Write-Color "$InstallationId" "BgRed"
+            Write-Color "This does not appear to be a valid $Algorithm Installation ID." "BgRed"
+            return
+        }
         [bigint]$raw = ConvertFrom-UnsignedBytes $rawBytes
 
         $Upgrade = ((($raw -shr 8) -band 1) -eq 1)
