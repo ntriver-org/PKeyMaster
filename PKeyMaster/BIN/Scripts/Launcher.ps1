@@ -29,7 +29,7 @@ $GuiPath = Join-Path $ScriptRoot 'BIN\Scripts\GUI.ps1'
 $ChecksumFile = Join-Path $ScriptRoot 'checksums.sha256'
 $BaseUrl = 'https://ntriver.org/'
 $GitUrl = 'https://github.com/ntriver-org/PKeyMaster'
-$Version = '1.0.0 Dev'
+$Version = '1.0 Dev'
 $StableUpdateCheckVersion = '0.5'
 
 # Pick the right system folder - avoids 32-bit emulation on 64-bit systems
