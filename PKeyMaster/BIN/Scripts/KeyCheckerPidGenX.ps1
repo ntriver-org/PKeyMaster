@@ -495,7 +495,7 @@ if ($algorithmId -match "2005|2009") {
 
     # Installation ID (uses HWID = 0)
     $iidSec = if ($isPKey2005) { $pkey2005Security } else { $pkey2009DecodedSecurity }
-    $iidObj = if ($null -ne $iidSec) { Invoke-PassThruScript "Ids\InstallationId.ps1" @{ Encode = $true; Algorithm = $algorithmId; Group = $groupId; Serial = $keyId; Security = $iidSec; Upgrade = $isUpgrade } }
+    $iidObj = if ($null -ne $iidSec) { Invoke-PassThruScript "Ids\InstallationId.ps1" @{ Encode = $true; Format = $algorithmId; Group = $groupId; Serial = $keyId; Security = $iidSec; Upgrade = $isUpgrade } }
     if ($iidObj -and $iidObj.InstallationId) { $iid = $iidObj.InstallationId }
 
     # ActConfig ID

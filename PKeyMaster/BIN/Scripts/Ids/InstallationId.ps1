@@ -18,8 +18,8 @@
 .PARAMETER InstallationId
     The Installation ID string to decode.
 
-.PARAMETER Algorithm
-    The algorithm type for encoding: 'PKey2005' (54-digit) or 'PKey2009' (63-digit).
+.PARAMETER Format
+    The IID format for encoding: 'PKey2005' (54-digit) or 'PKey2009' (63-digit).
 
 .PARAMETER Hwid
     The 64-bit short Hardware ID (decimal or hex with '0x' prefix). Defaults to 0 if omitted.
@@ -53,7 +53,7 @@
 .EXAMPLE
     .\InstallationId.ps1 -Decode -InstallationId "0322561-1783143-4678074-2306023-1407452-3249126-3090840-4925314-2561841" -GetProductDetails
 .EXAMPLE
-    .\InstallationId.ps1 -Encode -Algorithm "PKey2009" -Hwid "0x0123456789ABCDEF" -Group 3312 -Serial 31048145 -Security 0
+    .\InstallationId.ps1 -Encode -Format "PKey2009" -Hwid "0xCBA7366804C7E00A" -Group 3312 -Serial 31048145 -Security 0
 #>
 param(
     [switch]$Encode,
@@ -61,7 +61,7 @@ param(
 
     [string]$InstallationId,
 
-    [string]$Algorithm,
+    [string]$Format,
     [string]$Hwid,
     [int]$Group = 0,
     [long]$Serial = 0,
@@ -204,7 +204,7 @@ function Test-IidFormat([byte[]]$PlainBytes, [string]$Format) {
             return ($PlainBytes.Length -eq 19 -and $PlainBytes[0] -eq 1 -and ($PlainBytes[7] -band 0xF8) -eq 0)
         }
         "PKey2009" {
-            return ($PlainBytes.Length -eq 22 -and ($PlainBytes[19] -band 0xF0) -eq 0 -and $PlainBytes[20] -eq 0 -and $PlainBytes[21] -eq 0)
+            return ($PlainBytes.Length -eq 22)
         }
     }
     return $false
@@ -236,7 +236,7 @@ if ($Decode) {
     }
 
     $is2009 = ($cleanIid.Length -eq 63)
-    $Algorithm = if ($is2009) { "PKey2009" } else { "PKey2005" }
+    $Format = if ($is2009) { "PKey2009" } else { "PKey2005" }
     $payloadDigits = Remove-IidMod7Checksum $cleanIid
     [bigint]$iidEnc = [System.Numerics.BigInteger]::Parse($payloadDigits, [System.Globalization.CultureInfo]::InvariantCulture)
 
@@ -244,9 +244,9 @@ if ($Decode) {
         $iidEnc = $iidEnc -shr 3
         $encBytes = ConvertTo-FixedBytes $iidEnc 22
         $rawBytes = Invoke-IidFeistel $encBytes -Decrypt
-        if (-not (Test-IidFormat $rawBytes $Algorithm)) {
+        if (-not (Test-IidFormat $rawBytes $Format)) {
             Write-Color "$InstallationId" "BgRed"
-            Write-Color "This does not appear to be a valid $Algorithm Installation ID." "BgRed"
+            Write-Color "This does not appear to be a valid $Format Installation ID." "BgRed"
             return
         }
         [bigint]$raw = ConvertFrom-UnsignedBytes $rawBytes
@@ -263,9 +263,9 @@ if ($Decode) {
     else {
         $encBytes = ConvertTo-FixedBytes $iidEnc 19
         $rawBytes = Invoke-IidFeistel $encBytes -Decrypt
-        if (-not (Test-IidFormat $rawBytes $Algorithm)) {
+        if (-not (Test-IidFormat $rawBytes $Format)) {
             Write-Color "$InstallationId" "BgRed"
-            Write-Color "This does not appear to be a valid $Algorithm Installation ID." "BgRed"
+            Write-Color "This does not appear to be a valid $Format Installation ID." "BgRed"
             return
         }
         [bigint]$raw = ConvertFrom-UnsignedBytes $rawBytes
@@ -281,8 +281,8 @@ if ($Decode) {
     $InstallationId = $cleanIid
 }
 else {
-    if (-not $Algorithm -or ($Algorithm -notmatch "2005|2009")) {
-        Write-Color "Please specify -Algorithm ('PKey2005' or 'PKey2009') to encode an Installation ID." "BgRed"
+    if (-not $Format -or ($Format -notmatch "2005|2009")) {
+        Write-Color "Please specify -Format ('PKey2005' or 'PKey2009') to encode an Installation ID." "BgRed"
         return
     }
     if ([string]::IsNullOrWhiteSpace($Hwid)) {
@@ -298,8 +298,8 @@ else {
         }
     }
 
-    $is2009 = ($Algorithm -match "2009")
-    $Algorithm = if ($is2009) { "PKey2009" } else { "PKey2005" }
+    $is2009 = ($Format -match "2009")
+    $Format = if ($is2009) { "PKey2009" } else { "PKey2005" }
     $upgBit = if ($Upgrade) { [bigint]1 } else { [bigint]0 }
 
     if ($is2009) {
@@ -332,22 +332,38 @@ else {
     $Hwid = "0x{0:X16}" -f ([uint64]$hwidVal)
 }
 
-$productDetails = if ($GetProductDetails) { Get-ProductDetails -GroupId $Group -KeyId $Serial -Algorithm $Algorithm } else { $null }
+$productDetails = if ($GetProductDetails) { Get-ProductDetails -GroupId $Group -KeyId $Serial -Algorithm $Format } else { $null }
 
 # ===============================================================================================================================
 # Console output
 # ===============================================================================================================================
 
 $f = "{0,-18}: {1}"
+$plainHex = ([BitConverter]::ToString($rawBytes) -replace '-', ' ')
 
 Write-Output ""
 Write-Color ($f -f "Installation ID", $InstallationId) "BgGreen"
-Write-Output ($f -f "Algorithm", $Algorithm)
-Write-Output ($f -f "HWID (Short)", $Hwid)
-Write-Output ($f -f "Group ID", ("{0} (0x{0:X})" -f $Group))
-Write-Output ($f -f "Key ID", ("{0} (0x{0:X})" -f $Serial))
-Write-Output ($f -f "Security", ("{0} (0x{0:X})" -f $Security))
-Write-Output ($f -f "Upgrade", $(if ($Upgrade) { "Yes" } else { "No" }))
+Write-Output ($f -f "Format", $Format)
+Write-Output ($f -f "Raw Bytes", $plainHex)
+Write-Output ""
+if ($is2009) {
+    Write-Output ($f -f "Security", ("{0} (0x{0:X})" -f $Security))
+    Write-Output ($f -f "Group ID", ("{0} (0x{0:X})" -f $Group))
+    Write-Output ($f -f "Key ID", ("{0} (0x{0:X})" -f $Serial))
+    Write-Output ($f -f "Upgrade", $(if ($Upgrade) { "Yes" } else { "No" }))
+    Write-Output ($f -f "HWID (Short)", $Hwid)
+    Write-Output ($f -f "Padding", ("0x{0:X5}" -f [int]($raw -shr 156)))
+}
+else {
+    Write-Output ($f -f "Version", [int]($raw -band 0xFF))
+    Write-Output ($f -f "Upgrade", $(if ($Upgrade) { "Yes" } else { "No" }))
+    Write-Output ($f -f "Key ID", ("{0} (0x{0:X})" -f $Serial))
+    Write-Output ($f -f "Security", ("{0} (0x{0:X})" -f $Security))
+    Write-Output ($f -f "Group ID", ("{0} (0x{0:X})" -f $Group))
+    Write-Output ($f -f "Padding", ("0x{0:X}" -f [int](($raw -shr 59) -band 0x1F)))
+    Write-Output ($f -f "HWID (Short)", $Hwid)
+    Write-Output ($f -f "Unused", ("0x{0:X6}" -f [int]($raw -shr 128)))
+}
 if ($note) {
     Write-Color ($f -f "Note", $note) "BgGray"
 }
@@ -364,7 +380,7 @@ Write-Output ""
 if ($PassThru) {
     [pscustomobject]@{
         InstallationId = $InstallationId
-        Algorithm      = $Algorithm
+        Format         = $Format
         Hwid           = $Hwid
         Group          = $Group
         Serial         = $Serial
