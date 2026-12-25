@@ -65,16 +65,39 @@ function HtmlEncode([string]$s) {
 # ===============================================================================================================================
 
 function New-Binding {
-    # Random hardware binding blob.
-    # 24-byte fixed header + 18 random bytes.
-    $hex = '2A0000000100020001000100000000000000010001000100'
-    $pre = New-Object byte[] ($hex.Length / 2)
-    for ($i = 0; $i -lt $hex.Length; $i += 2) {
-        $pre[$i / 2] = [Convert]::ToByte($hex.Substring($i, 2), 16)
+    # Random hardware binding blob (msft:rm/algorithm/hwid/4.0).
+    # Layout: uint32 total size (LE) + 10x uint16 counts + 2 bytes per entry + 2-byte trailer.
+    [uint16[]]$slots = 1, 1, 1, 1, 0, 0, 0, 1, 1, 1
+    [byte[]]$span = 1, 3, 2, 2, 2, 2, 2, 2, 1, 1
+
+    $count = $slots.Length
+    $rand = New-Object byte[] $count
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($rand)
+        $entries = 0
+        for ($i = 0; $i -lt $count; $i++) {
+            $slots[$i] += $rand[$i] % $span[$i]
+            $entries += $slots[$i]
+        }
+
+        $len = 4 + ($count * 2) + ($entries * 2) + 2
+        $blob = New-Object byte[] $len
+        $rng.GetBytes($blob)
     }
-    $rnd = New-Object byte[] 18
-    (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($rnd)
-    [Convert]::ToBase64String([byte[]]($pre + $rnd))
+    finally {
+        $rng.Dispose()
+    }
+
+    # Clear bit 0 of every 2-byte entry to avoid false server-side HWID matches.
+    $headerSize = 4 + ($count * 2)
+    for ($i = $headerSize; $i -lt $len; $i += 2) {
+        $blob[$i] = $blob[$i] -band 0xFE
+    }
+
+    [Buffer]::BlockCopy([BitConverter]::GetBytes([uint32]$len), 0, $blob, 0, 4)
+    [Buffer]::BlockCopy($slots, 0, $blob, 4, $count * 2)
+    return [Convert]::ToBase64String($blob)
 }
 
 # ===============================================================================================================================
