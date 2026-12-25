@@ -201,7 +201,7 @@ function Remove-IidMod7Checksum([string]$CleanIid) {
 function Test-IidFormat([byte[]]$PlainBytes, [string]$Format) {
     switch ($Format) {
         "PKey2005" {
-            return ($PlainBytes.Length -eq 19 -and $PlainBytes[0] -eq 1 -and ($PlainBytes[7] -band 0xF8) -eq 0)
+            return ($PlainBytes.Length -eq 19 -and $PlainBytes[0] -eq 1)
         }
         "PKey2009" {
             return ($PlainBytes.Length -eq 22)
