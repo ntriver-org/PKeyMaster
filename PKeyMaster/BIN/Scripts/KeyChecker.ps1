@@ -277,10 +277,10 @@ if ($ExportLogs) {
         }
         $logRoot = Join-Path $base ("KeyChecker\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss_fff"))
     }
-    if (-not (Test-Path $logRoot -PathType Container)) {
+    if (-not (Test-Path -LiteralPath $logRoot -PathType Container)) {
         New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
     }
-    if (-not (Test-Path $logRoot -PathType Container)) {
+    if (-not (Test-Path -LiteralPath $logRoot -PathType Container)) {
         Write-Color "Failed to create log folder: $logRoot" "BgRed"
         return
     }
@@ -369,10 +369,10 @@ foreach ($rawKey in $keysToCheck) {
         else {
             $keyFolder = Join-Path $logRoot $k
         }
-        if (-not (Test-Path $keyFolder -PathType Container)) {
+        if (-not (Test-Path -LiteralPath $keyFolder -PathType Container)) {
             New-Item -ItemType Directory -Path $keyFolder -Force | Out-Null
         }
-        if (-not (Test-Path $keyFolder -PathType Container)) {
+        if (-not (Test-Path -LiteralPath $keyFolder -PathType Container)) {
             Write-Color "Failed to create log folder: $keyFolder" "BgRed"
             return
         }
@@ -421,14 +421,14 @@ foreach ($rawKey in $keysToCheck) {
 
             # Save per-key result
             $keyinfoPath = Join-Path $keyFolder "KeyInfo.txt"
-            $cleanOutput | Out-File -FilePath $keyinfoPath -Encoding UTF8
+            $cleanOutput | Out-File -LiteralPath $keyinfoPath -Encoding UTF8
 
             # In batch mode, also append to combined summary files
             if ($KeyFile) {
                 $targetTxt = Join-Path $logRoot "KeyInfo$ExecutedType.txt"
                 $targetCsv = Join-Path $logRoot ("KeyInfo{0}-Random{1}.csv" -f $ExecutedType, $randNum)
                 
-                $cleanDisplayOutput | Out-File -FilePath $targetTxt -Encoding UTF8 -Append
+                $cleanDisplayOutput | Out-File -LiteralPath $targetTxt -Encoding UTF8 -Append
                 
                 if ($ExecutedType -eq "Pre98") {
                     Add-OutputToCsv $cleanOutput $colsPre98 $targetCsv
@@ -465,7 +465,7 @@ if ($KeyFile -or ($ExportLogs -and $logRoot)) {
     }
     if ($ExportLogs -and $logRoot) {
         Write-Output ($f -f "Logs", $logRoot)
-        if (Test-Path $logRoot -PathType Container) {
+        if (Test-Path -LiteralPath $logRoot -PathType Container) {
             Invoke-Item -LiteralPath $logRoot
         }
     }

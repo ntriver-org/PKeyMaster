@@ -99,14 +99,14 @@ function Invoke-FileKeyScan {
     Write-Output $lineSeparator
 
     if ($Logs -and $LogRoot) {
-        if (-not (Test-Path $LogRoot)) { New-Item -ItemType Directory -Path $LogRoot -Force | Out-Null }
+        if (-not (Test-Path -LiteralPath $LogRoot)) { New-Item -ItemType Directory -Path $LogRoot -Force | Out-Null }
         $fullPath = [System.IO.Path]::GetFullPath($FilePath)
         $safeName = $fullPath -replace '[:\\/]', '-'
         $outPath = Join-Path $LogRoot "$safeName.txt"
-        ($Keys -join "`r`n") | Out-File $outPath -Encoding UTF8
+        ($Keys -join "`r`n") | Out-File -LiteralPath $outPath -Encoding UTF8
         if ($isFolder) {
-            (@(('=' * 80), "$fullPath ($countLabel)", ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File (Join-Path $LogRoot "_AllKeys.txt") -Encoding UTF8 -Append
-            if ($newKeys) { ($newKeys -join "`r`n") | Out-File (Join-Path $LogRoot "_UniqueKeys.txt") -Encoding UTF8 -Append }
+            (@(('=' * 80), "$fullPath ($countLabel)", ('=' * 80)) + $Keys + @("")) -join "`r`n" | Out-File -LiteralPath (Join-Path $LogRoot "_AllKeys.txt") -Encoding UTF8 -Append
+            if ($newKeys) { ($newKeys -join "`r`n") | Out-File -LiteralPath (Join-Path $LogRoot "_UniqueKeys.txt") -Encoding UTF8 -Append }
         }
         $Tracker.SavedFiles++
     }
@@ -233,7 +233,7 @@ else {
 
 if ($tracker.SavedFiles -gt 0) {
     Write-Output ($f -f "Logs", $logRoot)
-    if (Test-Path $logRoot -PathType Container) {
+    if (Test-Path -LiteralPath $logRoot -PathType Container) {
         Invoke-Item -LiteralPath $logRoot
     }
 }

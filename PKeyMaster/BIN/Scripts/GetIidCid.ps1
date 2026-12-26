@@ -257,7 +257,7 @@ if ($wmiErrors.Count -gt 0) {
     }
 }
 
-if ($ExportLogs -and (Test-Path $logRoot -PathType Container)) {
+if ($ExportLogs -and (Test-Path -LiteralPath $logRoot -PathType Container)) {
     if ($wmiErrors.Count -gt 0) { Write-Output "" }
     Write-Output ($f -f "Logs saved to", $logRoot)
     Invoke-Item -LiteralPath $logRoot

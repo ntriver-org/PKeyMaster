@@ -781,10 +781,10 @@ function Add-OutputToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$Cs
     # Parse "Key : Value" output lines into a CSV row.
     # Write the header on first call.
 
-    $writeHeader = -not (Test-Path $CsvPath)
+    $writeHeader = -not (Test-Path -LiteralPath $CsvPath)
     if ($writeHeader) {
         $headerLine = ($Columns | ForEach-Object { '"{0}"' -f ($_ -replace '"', '""') }) -join ","
-        @("sep=,", $headerLine) | Out-File $CsvPath -Encoding UTF8
+        @("sep=,", $headerLine) | Out-File -LiteralPath $CsvPath -Encoding UTF8
     }
 
     $obj = @{}
@@ -820,7 +820,7 @@ function Add-OutputToCsv([string[]]$OutputLines, [string[]]$Columns, [string]$Cs
         }
     }
     $rowLine = $rowValues -join ","
-    $rowLine | Out-File $CsvPath -Encoding UTF8 -Append
+    $rowLine | Out-File -LiteralPath $CsvPath -Encoding UTF8 -Append
 }
 
 # ===============================================================================================================================

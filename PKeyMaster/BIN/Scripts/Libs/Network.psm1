@@ -161,8 +161,8 @@ function Invoke-WgetTextRequest($Method, $Url, $Body, $Headers, $ContentType, $U
             try { $p.Kill() } catch {}
         }
 
-        $res = if (Test-Path $tempOut) { [System.IO.File]::ReadAllText($tempOut, [System.Text.Encoding]::UTF8) } else { "" }
-        $err = if (Test-Path $tempErr) { [System.IO.File]::ReadAllText($tempErr, [System.Text.Encoding]::UTF8) } else { "" }
+        $res = if (Test-Path -LiteralPath $tempOut) { [System.IO.File]::ReadAllText($tempOut, [System.Text.Encoding]::UTF8) } else { "" }
+        $err = if (Test-Path -LiteralPath $tempErr) { [System.IO.File]::ReadAllText($tempErr, [System.Text.Encoding]::UTF8) } else { "" }
 
         $msg = ""
         if ($p.ExitCode -ne 0) {
@@ -193,8 +193,8 @@ function Invoke-WgetTextRequest($Method, $Url, $Body, $Headers, $ContentType, $U
     finally {
         # Clean up temporary files
         foreach ($f in @($tempPath, $tempOut, $tempErr)) {
-            if ($f -and (Test-Path $f)) {
-                try { Remove-Item $f -Force -ErrorAction SilentlyContinue } catch {}
+            if ($f -and (Test-Path -LiteralPath $f)) {
+                try { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue } catch {}
             }
         }
     }
@@ -369,8 +369,8 @@ function Write-ApiLogs($LogPath, $Prefix, $Obj) {
     if (-not $LogPath) { return $null }
 
     try {
-        if (-not (Test-Path $LogPath)) { New-Item -Path $LogPath -ItemType Directory -Force | Out-Null }
-        if (-not (Test-Path $LogPath)) { return "Failed to create log folder" }
+        if (-not (Test-Path -LiteralPath $LogPath)) { New-Item -Path $LogPath -ItemType Directory -Force | Out-Null }
+        if (-not (Test-Path -LiteralPath $LogPath)) { return "Failed to create log folder" }
 
         $ext = if ($Obj.Token -or $Obj.RequestFull -match '^\s*[\{\[]' -or $Obj.ResponseFull -match '^\s*[\{\[]') {
             ".json"
@@ -380,12 +380,12 @@ function Write-ApiLogs($LogPath, $Prefix, $Obj) {
         }
 
         $count = 0
-        if ($Obj.RequestInner) { Set-Content -Path (Join-Path $LogPath "$Prefix`_Request_BodyInner$ext") -Value $Obj.RequestInner -Encoding UTF8; $count++ }
-        if ($Obj.ResponseInner) { Set-Content -Path (Join-Path $LogPath "$Prefix`_Response_BodyInner$ext") -Value $Obj.ResponseInner -Encoding UTF8; $count++ }
-        if ($Obj.RequestFull) { Set-Content -Path (Join-Path $LogPath "$Prefix`_Request_BodyFull$ext") -Value $Obj.RequestFull -Encoding UTF8; $count++ }
-        if ($Obj.Token) { Set-Content -Path (Join-Path $LogPath "$Prefix`_Token.txt") -Value $Obj.Token -Encoding UTF8; $count++ }
-        if ($Obj.ResponseFull) { Set-Content -Path (Join-Path $LogPath "$Prefix`_Response_BodyFull$ext") -Value $Obj.ResponseFull -Encoding UTF8; $count++ }
-        if ($Obj.RequestDetails) { Set-Content -Path (Join-Path $LogPath "$Prefix`_Request_Details.txt") -Value $Obj.RequestDetails -Encoding UTF8; $count++ }
+        if ($Obj.RequestInner) { Set-Content -LiteralPath (Join-Path $LogPath "$Prefix`_Request_BodyInner$ext") -Value $Obj.RequestInner -Encoding UTF8; $count++ }
+        if ($Obj.ResponseInner) { Set-Content -LiteralPath (Join-Path $LogPath "$Prefix`_Response_BodyInner$ext") -Value $Obj.ResponseInner -Encoding UTF8; $count++ }
+        if ($Obj.RequestFull) { Set-Content -LiteralPath (Join-Path $LogPath "$Prefix`_Request_BodyFull$ext") -Value $Obj.RequestFull -Encoding UTF8; $count++ }
+        if ($Obj.Token) { Set-Content -LiteralPath (Join-Path $LogPath "$Prefix`_Token.txt") -Value $Obj.Token -Encoding UTF8; $count++ }
+        if ($Obj.ResponseFull) { Set-Content -LiteralPath (Join-Path $LogPath "$Prefix`_Response_BodyFull$ext") -Value $Obj.ResponseFull -Encoding UTF8; $count++ }
+        if ($Obj.RequestDetails) { Set-Content -LiteralPath (Join-Path $LogPath "$Prefix`_Request_Details.txt") -Value $Obj.RequestDetails -Encoding UTF8; $count++ }
 
         if ($count -gt 0) { return "Saved to $LogPath" }
         return "No payloads to save"

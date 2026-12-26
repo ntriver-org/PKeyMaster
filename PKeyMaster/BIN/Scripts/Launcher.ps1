@@ -142,7 +142,7 @@ foreach ($Path in @($GuiPath, $ChecksumFile)) {
 # Check Desktop path (used for creating logs in scripts)
 
 $DesktopPath = [Environment]::GetFolderPath("Desktop")
-if (-not (Test-Path $DesktopPath)) {
+if (-not (Test-Path -LiteralPath $DesktopPath)) {
     Write-Host "ERROR: Desktop path does not exist: $DesktopPath" -ForegroundColor Red
     Show-Msg "${BaseUrl}troubleshoot"
     return
@@ -150,7 +150,7 @@ if (-not (Test-Path $DesktopPath)) {
 $DesktopTestFile = Join-Path $DesktopPath ".pkeymaster_writetest"
 try {
     [IO.File]::WriteAllText($DesktopTestFile, "test")
-    Remove-Item $DesktopTestFile -Force
+    Remove-Item -LiteralPath $DesktopTestFile -Force
 }
 catch {
     Write-Host "ERROR: Desktop path is not writable: $DesktopPath" -ForegroundColor Red

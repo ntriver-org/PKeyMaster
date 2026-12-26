@@ -175,7 +175,7 @@ function Invoke-ExportCsv([string]$FilePath, [string]$OutPath = '', [string]$Fol
 
     if ($OutPath) {
         $parentDir = [System.IO.Path]::GetDirectoryName($OutPath)
-        if ($parentDir -and -not (Test-Path $parentDir)) { New-Item -ItemType Directory -Path $parentDir -Force | Out-Null }
+        if ($parentDir -and -not (Test-Path -LiteralPath $parentDir)) { New-Item -ItemType Directory -Path $parentDir -Force | Out-Null }
         $utf8Bom = New-Object System.Text.UTF8Encoding $true
         [System.IO.File]::WriteAllLines($OutPath, [string[]]$lines, $utf8Bom)
     }
@@ -279,7 +279,7 @@ foreach ($f in $files) {
 }
 
 if ($Merged -and $successCount -gt 0) {
-    if (-not (Test-Path $outputDir)) { New-Item -ItemType Directory -Path $outputDir -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $outputDir)) { New-Item -ItemType Directory -Path $outputDir -Force | Out-Null }
     $randNum = Get-Random -Minimum 1000 -Maximum 10000
     $mergedPath = Join-Path $outputDir ('PKeyConfigs-Merged-Random{0}.csv' -f $randNum)
     $utf8Bom = New-Object System.Text.UTF8Encoding $true
@@ -317,7 +317,7 @@ if ($successCount -gt 0) {
     Write-Output ("{0,$pad}: {1}" -f "Output", $outputDir)
 }
 Write-Output ""
-if ($successCount -gt 0 -and (Test-Path $outputDir -PathType Container)) {
+if ($successCount -gt 0 -and (Test-Path -LiteralPath $outputDir -PathType Container)) {
     Invoke-Item -LiteralPath $outputDir
 }
 

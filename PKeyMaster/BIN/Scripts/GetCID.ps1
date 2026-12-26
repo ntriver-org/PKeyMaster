@@ -175,10 +175,10 @@ if ($ExportLogs) {
         }
         $logRoot = Join-Path $base ("GetCID\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss_fff"))
     }
-    if (-not (Test-Path $logRoot -PathType Container)) {
+    if (-not (Test-Path -LiteralPath $logRoot -PathType Container)) {
         New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
     }
-    if (-not (Test-Path $logRoot -PathType Container)) {
+    if (-not (Test-Path -LiteralPath $logRoot -PathType Container)) {
         Write-Color "Failed to create log folder: $logRoot" "BgRed"
         return
     }
@@ -252,10 +252,10 @@ foreach ($iid in $iidsToCheck) {
         else {
             $iidFolder = Join-Path $logRoot $iid
         }
-        if (-not (Test-Path $iidFolder -PathType Container)) {
+        if (-not (Test-Path -LiteralPath $iidFolder -PathType Container)) {
             New-Item -ItemType Directory -Path $iidFolder -Force | Out-Null
         }
-        if (-not (Test-Path $iidFolder -PathType Container)) {
+        if (-not (Test-Path -LiteralPath $iidFolder -PathType Container)) {
             Write-Color "Failed to create log folder: $iidFolder" "BgRed"
             return
         }
@@ -329,13 +329,13 @@ foreach ($iid in $iidsToCheck) {
         $cleanLines = $allLines | ForEach-Object { Remove-OutputMarkup $_ }
 
         # Save the combined console output
-        if ($cleanLines) { ($cleanLines -join "`r`n") | Out-File (Join-Path $iidFolder "CidInfo.txt") -Encoding UTF8 }
+        if ($cleanLines) { ($cleanLines -join "`r`n") | Out-File -LiteralPath (Join-Path $iidFolder "CidInfo.txt") -Encoding UTF8 }
 
         # In batch file mode, also append to the combined all-IIDs summary files
         if ($IidFile) {
             $allTxt = Join-Path $logRoot "CidInfoAll.txt"
             $allCsv = Join-Path $logRoot ("CidInfoAll-Random{0}.csv" -f $randNum)
-            $cleanLines | Out-File $allTxt -Encoding UTF8 -Append
+            $cleanLines | Out-File -LiteralPath $allTxt -Encoding UTF8 -Append
 
             # Write one CSV row per API used - VisualApi always, BatchApi only when it was a fallback
             Add-OutputToCsv $visualLines $csvCols $allCsv
@@ -378,7 +378,7 @@ if ($IidFile -or ($ExportLogs -and $logRoot)) {
     }
     if ($ExportLogs -and $logRoot) {
         Write-Output ($f -f "Logs", $logRoot)
-        if (-not $NoOpenFolder -and (Test-Path $logRoot -PathType Container)) {
+        if (-not $NoOpenFolder -and (Test-Path -LiteralPath $logRoot -PathType Container)) {
             Invoke-Item -LiteralPath $logRoot
         }
     }
