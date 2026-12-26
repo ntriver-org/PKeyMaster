@@ -150,6 +150,7 @@ if (Test-Path $osppDll) {
 $found = $false
 $foundProducts = New-Object System.Collections.Generic.List[object]
 $wmiErrors = New-Object System.Collections.Generic.List[object]
+$logRoot = if ($ExportLogs) { Join-Path ([Environment]::GetFolderPath("Desktop")) ("PKeyMaster-Logs\GetCID\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss_fff")) } else { "" }
 
 # ===============================================================================================================================
 # Product discovery & CID retrieval
@@ -191,7 +192,7 @@ foreach ($q in $queries) {
             $found = $true
 
             # Retrieve CID via GetCID.ps1
-            $cidOut = @(& $getCidScript -InstallationId $iid -PassThru -ExportLogs:$ExportLogs)
+            $cidOut = @(& $getCidScript -InstallationId $iid -PassThru -ExportLogs:$ExportLogs -LogPath $(if ($ExportLogs) { Join-Path $logRoot $iid } else { "" }) -ExactLogPath -NoOpenFolder)
             $cidResult = $null
             if ($cidOut.Count -gt 0) { $cidResult = $cidOut[-1] }
 
@@ -220,9 +221,6 @@ foreach ($q in $queries) {
             }
             else {
                 Write-Color ($f -f "Confirmation ID", $displayCid) "BgRed"
-            }
-            if ($ExportLogs) {
-                Write-Output ($f -f "Logs saved to", (Join-Path ([Environment]::GetFolderPath("Desktop")) "PKeyMaster-Logs\GetCID"))
             }
             Write-Output ""
 
@@ -257,6 +255,12 @@ if ($wmiErrors.Count -gt 0) {
     foreach ($err in $wmiErrors) {
         Write-Color ($f -f $err.ClassName, ('0x{0:X8} - {1}' -f $err.ErrorCode, $err.ErrorMessage)) "BgRed"
     }
+}
+
+if ($ExportLogs -and (Test-Path $logRoot -PathType Container)) {
+    if ($wmiErrors.Count -gt 0) { Write-Output "" }
+    Write-Output ($f -f "Logs saved to", $logRoot)
+    Invoke-Item -LiteralPath $logRoot
 }
 
 # ===============================================================================================================================
