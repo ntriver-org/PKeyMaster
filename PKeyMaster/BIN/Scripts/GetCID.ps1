@@ -188,7 +188,7 @@ if ($IidFile) {
     $batchStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $resolvedFile = [System.IO.Path]::GetFullPath($IidFile)
 
-    if (-not (Test-Path $resolvedFile -PathType Leaf)) {
+    if (-not (Test-Path -LiteralPath $resolvedFile -PathType Leaf)) {
         Write-Color "File not found or not a file: $resolvedFile" "BgRed"
         return 
     }

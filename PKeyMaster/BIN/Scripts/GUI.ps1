@@ -77,14 +77,15 @@ function Initialize-WinForms {
 function Add-OutputLines {
     param(
         $Box,
-        [string[]]$Lines
+        [string[]]$Lines,
+        [string]$PendingText = 'Checking, please wait...'
     )
 
-    if (-not $Box -or -not $Lines -or $Lines.Count -eq 0) {
+    if ($null -eq $Box -or $null -eq $Lines -or $Lines.Count -eq 0) {
         return
     }
 
-    if ($Box.Text -eq 'Checking, please wait...') {
+    if ($PendingText -and $Box.Text -eq $PendingText) {
         $Box.Clear()
     }
 
@@ -115,8 +116,28 @@ function Add-OutputLines {
                     # Set new colors for subsequent text
                     $f = $m.Groups['f'].Value
                     $b = $m.Groups['b'].Value
-                    if ($f -ne '-') { $currentColor = if ($f.StartsWith('#')) { [System.Drawing.ColorTranslator]::FromHtml($f) } else { [System.Drawing.Color]::FromName($f) } }
-                    if ($b -ne '-') { $currentBackColor = if ($b.StartsWith('#')) { [System.Drawing.ColorTranslator]::FromHtml($b) } else { [System.Drawing.Color]::FromName($b) } }
+                    if ($f -ne '-') {
+                        try {
+                            if ($f -match '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$') {
+                                $currentColor = [System.Drawing.ColorTranslator]::FromHtml($f)
+                            }
+                            elseif (-not $f.StartsWith('#')) {
+                                $parsed = [System.Drawing.Color]::FromName($f)
+                                if ($parsed.IsKnownColor) { $currentColor = $parsed }
+                            }
+                        } catch { }
+                    }
+                    if ($b -ne '-') {
+                        try {
+                            if ($b -match '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$') {
+                                $currentBackColor = [System.Drawing.ColorTranslator]::FromHtml($b)
+                            }
+                            elseif (-not $b.StartsWith('#')) {
+                                $parsed = [System.Drawing.Color]::FromName($b)
+                                if ($parsed.IsKnownColor) { $currentBackColor = $parsed }
+                            }
+                        } catch { }
+                    }
 
                     $lastIndex = $m.Index + $m.Length
                 }
@@ -267,8 +288,10 @@ function Show-PKeyMasterGui {
     # ===============================================================================================================================
 
     function Confirm-ActivationSlotUse {
+        param([string]$Action)
+
         $result = [System.Windows.Forms.MessageBox]::Show(
-            "The following options would consume an activation slot:`n`n- Key Activation`n- CID`n`nContinue anyway?",
+            "$Action consumes an activation slot.`n`nContinue anyway?",
             'PKeyMaster',
             [System.Windows.Forms.MessageBoxButtons]::YesNo,
             [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -382,7 +405,7 @@ function Show-PKeyMasterGui {
         $initScript = @"
 # Warm up KeyChecker to pre-compile scriptblocks and preload modules, PidGenX DLL, and caches into the runspace
 `$kc = Join-Path '$($Script:GuiScriptRoot -replace "'", "''")' 'KeyChecker.ps1'
-if (Test-Path `$kc) {
+if (Test-Path -LiteralPath `$kc) {
     try {
         & `$kc -ProductKey 'VK7JG-NPHTM-C97JM-9MPGT-3V66T' | Out-Null
         & `$kc -ProductKey 'XCYBK-2B3KV-G8T8F-WXJM7-WCTYT' | Out-Null
@@ -491,8 +514,8 @@ if (Test-Path `$kc) {
                 if ($ShouldCollectObjects) {
                     & $ToolScriptPath @ToolArguments 2>&1 | ForEach-Object {
                         $outputItem = $_
-                        $baseObject = if ($outputItem -is [System.Management.Automation.PSObject] -and $outputItem.BaseObject) {
-                            $outputItem.BaseObject
+                        $baseObject = if ($outputItem -is [System.Management.Automation.PSObject] -and $null -ne $outputItem.psobject.BaseObject) {
+                            $outputItem.psobject.BaseObject
                         }
                         else {
                             $outputItem
@@ -541,14 +564,14 @@ if (Test-Path `$kc) {
                     & $sleepPrevention $true
                 }
             }
-            $errorIndex = 0
+            $errorState = @{ Index = 0 }
             $taskSucceeded = $false
             $resultObjects = New-Object 'System.Collections.Generic.List[object]'
 
             $addLines = ${function:Add-OutputLines}
             $appendOutput = {
                 param([string[]]$Lines)
-                & $addLines -Box $OutputBox -Lines $Lines
+                & $addLines -Box $OutputBox -Lines $Lines -PendingText $PendingText
             }.GetNewClosure()
 
             $pollTimer = New-Object System.Windows.Forms.Timer
@@ -578,9 +601,9 @@ if (Test-Path `$kc) {
                     }
 
                     $queuedErrors = New-Object 'System.Collections.Generic.List[string]'
-                    while ($errorIndex -lt $powerShellPipeline.Streams.Error.Count -and $queuedErrors.Count -lt 200) {
-                        [void]$queuedErrors.Add($powerShellPipeline.Streams.Error[$errorIndex].ToString())
-                        $errorIndex++
+                    while ($errorState.Index -lt $powerShellPipeline.Streams.Error.Count -and $queuedErrors.Count -lt 200) {
+                        [void]$queuedErrors.Add($powerShellPipeline.Streams.Error[$errorState.Index].ToString())
+                        $errorState.Index++
                     }
                     & $appendOutput $queuedErrors.ToArray()
 
@@ -588,7 +611,7 @@ if (Test-Path `$kc) {
                         $asyncResult.IsCompleted -and
                         $textQueue.Count -eq 0 -and
                         $objectQueue.Count -eq 0 -and
-                        $errorIndex -ge $powerShellPipeline.Streams.Error.Count
+                        $errorState.Index -ge $powerShellPipeline.Streams.Error.Count
                     )
 
                     if ($isComplete) {
@@ -698,6 +721,9 @@ if (Test-Path `$kc) {
             }
             if ($controlsDisabled) {
                 & $setControlsEnabled $true
+                if (-not $activeTaskScopes.ContainsKey($iidCidOutputBox)) {
+                    Update-DepositCidState
+                }
             }
             if ($scopeRegistered -and $OutputBox) {
                 $activeTaskScopes.Remove($OutputBox)
@@ -798,17 +824,7 @@ if (Test-Path `$kc) {
             return
         }
 
-        $tooltip = $mainToolTip
-        $targetControl = $Control
-        $tooltipText = $Text
-
-        $targetControl.Add_MouseEnter({
-                $tooltip.Show($tooltipText, $targetControl, 0, $targetControl.Height, 5000)
-            }.GetNewClosure())
-
-        $targetControl.Add_MouseLeave({
-                $tooltip.Hide($targetControl)
-            }.GetNewClosure())
+        $mainToolTip.SetToolTip($Control, $Text)
     }
 
     # ===============================================================================================================================
@@ -891,7 +907,7 @@ if (Test-Path `$kc) {
 
         if ($Placeholder) {
             $textBox.Text = $Placeholder
-            $textBox.BackColor = [System.Drawing.Color]::White
+            $textBox.BackColor = [System.Drawing.SystemColors]::Window
             $textBox.Cursor = [System.Windows.Forms.Cursors]::Hand
         }
 
@@ -1134,7 +1150,10 @@ if (Test-Path `$kc) {
         $OutputBox.DetectUrls = $true
         $OutputBox.Add_LinkClicked({
                 try {
-                    Start-Process $_.LinkText
+                    $uri = $null
+                    if ([System.Uri]::TryCreate($_.LinkText, [System.UriKind]::Absolute, [ref]$uri) -and ($uri.Scheme -eq 'http' -or $uri.Scheme -eq 'https')) {
+                        Start-Process -FilePath $uri.AbsoluteUri
+                    }
                 }
                 catch {
                     Show-ErrorMessage -ErrorObject $_
@@ -1159,9 +1178,7 @@ if (Test-Path `$kc) {
             $urlStartIndex = $OutputBox.Text.IndexOf('http', $searchIndex)
             if ($urlStartIndex -eq -1) { break }
             
-            $urlEndIndex = $OutputBox.Text.IndexOf("`r", $urlStartIndex)
-            if ($urlEndIndex -eq -1) { $urlEndIndex = $OutputBox.Text.IndexOf("`n", $urlStartIndex) }
-            if ($urlEndIndex -eq -1) { $urlEndIndex = $OutputBox.Text.IndexOf(" ", $urlStartIndex) }
+            $urlEndIndex = $OutputBox.Text.IndexOfAny([char[]]@("`r", "`n", ' ', "`t"), $urlStartIndex)
             if ($urlEndIndex -eq -1) { $urlEndIndex = $OutputBox.Text.Length }
             
             $OutputBox.Select($urlStartIndex, $urlEndIndex - $urlStartIndex)
@@ -1305,16 +1322,16 @@ if (Test-Path `$kc) {
 
         $configsMap = Get-PKeyConfigsMap
         if ($configsMap) {
-            try {
-                foreach ($entry in $configsMap) {
-                    if ($entry.Path -and $entry.Path.Trim()) {
+            foreach ($entry in $configsMap) {
+                try {
+                    if ($entry.Path -and $entry.Path.Trim() -and $entry.Profile -and $entry.Profile.Trim()) {
                         $relativePath = $entry.Path.TrimStart('\')
                         $configPath = Join-Path $Script:ApplicationRoot ("PKeyConfigs\" + $relativePath)
                         [void]$items.Add((New-ProfileItem -Label $entry.Profile.Trim() -Mode 'Catalog' -Path $configPath))
                     }
                 }
+                catch { }
             }
-            catch { }
         }
 
         return $items.ToArray()
@@ -1334,11 +1351,15 @@ if (Test-Path `$kc) {
         try {
             $profileComboBox.Items.Clear()
             $profiles = Get-ProfileItems -CustomProfilePath $profileState['CustomPath']
+            $maxDropDownWidth = 0
             foreach ($profileItem in $profiles) {
                 if ($profileItem) {
                     [void]$profileComboBox.Items.Add($profileItem)
+                    $itemWidth = [int]([System.Windows.Forms.TextRenderer]::MeasureText([string]$profileItem.Label, $profileComboBox.Font).Width)
+                    if ($itemWidth -gt $maxDropDownWidth) { $maxDropDownWidth = $itemWidth }
                 }
             }
+            $profileState['DropDownWidth'] = $maxDropDownWidth + [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth + (Get-ScaledDpi 12)
 
             $selectedIndex = 0
             for ($index = 0; $index -lt $profileComboBox.Items.Count; $index++) {
@@ -1383,7 +1404,7 @@ if (Test-Path `$kc) {
         }
 
         $installedProductState['ConfirmationId'] = $confirmationId
-        $depositCidButton.Enabled = ($confirmationId -and (($confirmationId -replace '[^0-9]', '') -match '^[0-9]+$'))
+        $depositCidButton.Enabled = ($confirmationId -and (($confirmationId -replace '[^0-9]', '') -match '^[0-9]{48}$'))
     }
 
     # ===============================================================================================================================
@@ -1454,16 +1475,18 @@ if (Test-Path `$kc) {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen
     if ($screen -and $screen.WorkingArea.Height -gt 0) {
         if ($mainWindow.Height -gt $screen.WorkingArea.Height) {
-            $mainWindow.Height = [Math]::Max((Get-ScaledDpi 530), [int]($screen.WorkingArea.Height * 0.95))
-            if ($mainWindow.Height -lt $mainWindow.MinimumSize.Height) {
-                $mainWindow.MinimumSize = New-Size -Width $mainWindow.MinimumSize.Width -Height $mainWindow.Height
+            $targetHeight = [Math]::Min($screen.WorkingArea.Height, [Math]::Max((Get-ScaledDpi 530), [int]($screen.WorkingArea.Height * 0.95)))
+            if ($targetHeight -lt $mainWindow.MinimumSize.Height) {
+                $mainWindow.MinimumSize = New-Size -Width $mainWindow.MinimumSize.Width -Height $targetHeight
             }
+            $mainWindow.Height = $targetHeight
         }
         if ($mainWindow.Width -gt $screen.WorkingArea.Width) {
-            $mainWindow.Width = [Math]::Max((Get-ScaledDpi 660), [int]($screen.WorkingArea.Width * 0.95))
-            if ($mainWindow.Width -lt $mainWindow.MinimumSize.Width) {
-                $mainWindow.MinimumSize = New-Size -Width $mainWindow.Width -Height $mainWindow.MinimumSize.Height
+            $targetWidth = [Math]::Min($screen.WorkingArea.Width, [Math]::Max((Get-ScaledDpi 660), [int]($screen.WorkingArea.Width * 0.95)))
+            if ($targetWidth -lt $mainWindow.MinimumSize.Width) {
+                $mainWindow.MinimumSize = New-Size -Width $targetWidth -Height $mainWindow.MinimumSize.Height
             }
+            $mainWindow.Width = $targetWidth
         }
     }
 
@@ -1601,6 +1624,8 @@ if (Test-Path `$kc) {
     $keyCheckerOutputBox = New-OutputBox
     $keyCheckerBottomPanel.Controls.Add($keyCheckerOutputBox)
     $keyCheckerTabPage.Controls.AddRange(@($keyCheckerBottomPanel, $keyCheckerTopPanel))
+    $keyCheckerTopPanel.TabIndex = 0
+    $keyCheckerBottomPanel.TabIndex = 1
 
     $iidCidTopPanel = New-FormPanel -Height (Get-ScaledDpi 189)
     $installationIdLabel = New-FormLabel -Text 'IID(s)'
@@ -1626,6 +1651,8 @@ if (Test-Path `$kc) {
     $iidCidOutputBox = New-OutputBox
     $iidCidBottomPanel.Controls.Add($iidCidOutputBox)
     $iidCidTabPage.Controls.AddRange(@($iidCidBottomPanel, $iidCidTopPanel))
+    $iidCidTopPanel.TabIndex = 0
+    $iidCidBottomPanel.TabIndex = 1
 
     $idCheckerTopPanel = New-FormPanel -Height (Get-ScaledDpi 176)
     $idCheckerIdLabel = New-FormLabel -Text 'ID'
@@ -1649,6 +1676,8 @@ if (Test-Path `$kc) {
     $idCheckerOutputBox = New-OutputBox
     $idCheckerBottomPanel.Controls.Add($idCheckerOutputBox)
     $idCheckerTabPage.Controls.AddRange(@($idCheckerBottomPanel, $idCheckerTopPanel))
+    $idCheckerTopPanel.TabIndex = 0
+    $idCheckerBottomPanel.TabIndex = 1
 
     $readerTopPanel = New-FormPanel -Height (Get-ScaledDpi 112)
     $readerFileLabel = New-FormLabel -Text 'File'
@@ -1665,6 +1694,8 @@ if (Test-Path `$kc) {
     $readerOutputBox = New-OutputBox
     $readerBottomPanel.Controls.Add($readerOutputBox)
     $readerTabPage.Controls.AddRange(@($readerBottomPanel, $readerTopPanel))
+    $readerTopPanel.TabIndex = 0
+    $readerBottomPanel.TabIndex = 1
 
     $scanKeysTopPanel = New-FormPanel -Height (Get-ScaledDpi 176)
     $scanFileLabel = New-FormLabel -Text 'File'
@@ -1674,7 +1705,7 @@ if (Test-Path `$kc) {
     $scanFilterLabel = New-FormLabel -Text 'Filter'
     $scanFilterTextBox = New-FormTextBox -Tooltip 'Comma-separated list of wildcard file patterns to include when scanning a folder. Clear to scan all files.'
     $scanFilterTextBox.Text = $defaultKeyFilter
-    $scanFilterTextBox.BackColor = [System.Drawing.Color]::White
+    $scanFilterTextBox.BackColor = [System.Drawing.SystemColors]::Window
     $scanRecurseCheckBox = New-FormCheckBox -Text 'Recurse' -Tooltip 'When checked, searches subfolders recursively.' -AutoSize $false
     $scanKeyCheckBox = New-FormCheckBox -Text 'Key' -Tooltip 'Scans files for product keys.' -AutoSize $false
     $scanKeyCheckBox.Checked = $true
@@ -1694,6 +1725,8 @@ if (Test-Path `$kc) {
     $scanKeysOutputBox = New-OutputBox
     $scanKeysBottomPanel.Controls.Add($scanKeysOutputBox)
     $scanKeysTabPage.Controls.AddRange(@($scanKeysBottomPanel, $scanKeysTopPanel))
+    $scanKeysTopPanel.TabIndex = 0
+    $scanKeysBottomPanel.TabIndex = 1
 
     $aboutLayout = New-WinFormsControl -TypeName 'TableLayoutPanel' -Properties @{
         Dock        = 'Fill'
@@ -1931,9 +1964,9 @@ if (Test-Path `$kc) {
         $scanPanelWidth = $layoutWidth
         $scanPanelHeight = $scanKeysTopPanel.Height
         $scanSeparatorLeft = [int][Math]::Floor($scanPanelWidth / 2) - 1
-        $scanKeysSeparator.SetBounds($scanSeparatorLeft, $uiPadding, 2, ([Math]::Max(2, ($scanPanelHeight - ($uiPadding * 2)))))
+        $scanKeysSeparator.SetBounds($scanSeparatorLeft, $uiPadding, (Get-ScaledDpi 2), ([Math]::Max(2, ($scanPanelHeight - ($uiPadding * 2)))))
 
-        $scanRightColumnLeft = $scanSeparatorLeft + $actionGap
+        $scanRightColumnLeft = $scanSeparatorLeft + (Get-ScaledDpi 2) + $actionGap
         $scanRightColumnWidth = [Math]::Max(1, ($scanPanelWidth - $uiPadding - $scanRightColumnLeft))
         $scanRow1Top = $uiPadding
         $scanRow2Top = $scanRow1Top + $rowStep
@@ -1959,7 +1992,7 @@ if (Test-Path `$kc) {
         $visibleProfiles = [Math]::Min(25, ([Math]::Max(1, $profileComboBox.Items.Count)))
         $profileComboBox.DropDownHeight = [Math]::Min((Get-ScaledDpi 660), ([Math]::Max((Get-ScaledDpi 154), (($visibleProfiles * ([Math]::Max((Get-ScaledDpi 20), $profileComboBox.ItemHeight))) + (Get-ScaledDpi 14)))))
         $profileComboBox.MaxDropDownItems = $visibleProfiles
-        $profileComboBox.DropDownWidth = $profileComboBox.Width
+        $profileComboBox.DropDownWidth = [Math]::Max($profileComboBox.Width, [int]$profileState['DropDownWidth'])
     }
 
     # ===============================================================================================================================
@@ -2000,8 +2033,19 @@ if (Test-Path `$kc) {
         $promptForm.MinimizeBox = $false
         $promptForm.ShowInTaskbar = $false
         $promptForm.ShowIcon = $false
-        $promptForm.Size = New-Size -Width (Get-ScaledDpi 700) -Height (Get-ScaledDpi 480)
-        $promptForm.MinimumSize = New-Size -Width (Get-ScaledDpi 450) -Height (Get-ScaledDpi 300)
+        $promptMinW = Get-ScaledDpi 450
+        $promptMinH = Get-ScaledDpi 300
+        $promptW = Get-ScaledDpi 700
+        $promptH = Get-ScaledDpi 480
+        $promptScreen = [System.Windows.Forms.Screen]::FromControl($mainWindow)
+        if ($promptScreen -and $promptScreen.WorkingArea.Width -gt 0 -and $promptScreen.WorkingArea.Height -gt 0) {
+            $promptW = [Math]::Min($promptW, $promptScreen.WorkingArea.Width)
+            $promptH = [Math]::Min($promptH, $promptScreen.WorkingArea.Height)
+            $promptMinW = [Math]::Min($promptMinW, $promptW)
+            $promptMinH = [Math]::Min($promptMinH, $promptH)
+        }
+        $promptForm.MinimumSize = New-Size -Width $promptMinW -Height $promptMinH
+        $promptForm.Size = New-Size -Width $promptW -Height $promptH
         $promptForm.Font = $uiFont
         $promptForm.AutoScaleMode = 'None'
 
@@ -2010,17 +2054,18 @@ if (Test-Path `$kc) {
         $buttonTop = $promptForm.ClientSize.Height - $buttonHeight - $uiPadding
 
         $promptTextBox = New-WinFormsControl -TypeName 'TextBox' -Properties @{
-            ReadOnly   = $false
-            Multiline  = $true
-            ScrollBars = 'Both'
-            WordWrap   = $false
-            MaxLength  = [int]::MaxValue
-            BackColor  = [System.Drawing.SystemColors]::Window
-            Font       = $inputFont
-            Text       = $displayText
-            Location   = New-Object System.Drawing.Point($uiPadding, $uiPadding)
-            Size       = New-Size -Width ($promptForm.ClientSize.Width - ($uiPadding * 2)) -Height ($buttonTop - $uiPadding - (Get-ScaledDpi 8))
-            Anchor     = 'Top, Bottom, Left, Right'
+            ReadOnly      = $false
+            Multiline     = $true
+            AcceptsReturn = $true
+            ScrollBars    = 'Both'
+            WordWrap      = $false
+            MaxLength     = [int]::MaxValue
+            BackColor     = [System.Drawing.SystemColors]::Window
+            Font          = $inputFont
+            Text          = $displayText
+            Location      = New-Object System.Drawing.Point($uiPadding, $uiPadding)
+            Size          = New-Size -Width ($promptForm.ClientSize.Width - ($uiPadding * 2)) -Height ($buttonTop - $uiPadding - (Get-ScaledDpi 8))
+            Anchor        = 'Top, Bottom, Left, Right'
         }
         $promptTextBox.SelectionStart = 0
         $promptTextBox.SelectionLength = 0
@@ -2088,8 +2133,8 @@ if (Test-Path `$kc) {
 
         $confirmedText = Show-ItemReviewPrompt -InitialText $Text
         if ($confirmedText -and $confirmedText.Trim() -ne '') {
-            $tempFile = Join-Path "$env:SystemRoot\Temp" "PKeyMaster_Batch_$(Get-Random).txt"
-            $confirmedText | Out-File $tempFile -Encoding UTF8
+            $tempFile = Join-Path ([System.IO.Path]::GetTempPath()) "PKeyMaster_Batch_$([Guid]::NewGuid().ToString('N')).txt"
+            $confirmedText | Out-File -LiteralPath $tempFile -Encoding UTF8
             $Script:CreatedBatchFiles.Add($tempFile)
             return $tempFile
         }
@@ -2234,11 +2279,11 @@ if (Test-Path `$kc) {
                 if ($profileComboBox.DroppedDown -or $installedProductsComboBox.DroppedDown) {
                     return
                 }
-                if ($mainTabControl.SelectedTab -eq $iidCidTabPage -and $getCidButton.Enabled -and $null -eq $getCidButton.Tag) {
+                if ($mainTabControl.SelectedTab -eq $iidCidTabPage -and $installationIdTextBox.Focused -and $getCidButton.Enabled -and $null -eq $getCidButton.Tag) {
                     $getCidButton.PerformClick()
                     $_.SuppressKeyPress = $true
                 }
-                elseif ($mainTabControl.SelectedTab -eq $keyCheckerTabPage -and $checkKeyButton.Enabled -and $null -eq $checkKeyButton.Tag) {
+                elseif ($mainTabControl.SelectedTab -eq $keyCheckerTabPage -and $keyTextBox.Focused -and $checkKeyButton.Enabled -and $null -eq $checkKeyButton.Tag) {
                     $checkKeyButton.PerformClick()
                     $_.SuppressKeyPress = $true
                 }
@@ -2246,17 +2291,18 @@ if (Test-Path `$kc) {
         })
 
     $activationCheckBox.Add_Click({
-            if ($activationCheckBox.Checked -and -not (Confirm-ActivationSlotUse)) {
+            if ($activationCheckBox.Checked -and -not (Confirm-ActivationSlotUse -Action 'Key Activation')) {
                 $activationCheckBox.Checked = $false
             }
         })
     $confirmationIdCheckBox.Add_Click({
-            if ($confirmationIdCheckBox.Checked -and -not (Confirm-ActivationSlotUse)) {
+            if ($confirmationIdCheckBox.Checked -and -not (Confirm-ActivationSlotUse -Action 'Getting a CID')) {
                 $confirmationIdCheckBox.Checked = $false
             }
         })
 
     $keyFileTextBox.Add_MouseDown({
+            if ($_.Button -ne 'Left') { return }
             Invoke-UiAction {
                 $dialog = New-Object System.Windows.Forms.OpenFileDialog
                 $dialog.Filter = 'Key files (*.ini;*.txt;*.xml;*.exe;*.dll)|*.ini;*.txt;*.xml;*.exe;*.dll|All files (*.*)|*.*'
@@ -2284,6 +2330,9 @@ if (Test-Path `$kc) {
                 }
 
                 if ($selectedProfile.Mode -eq 'Custom') {
+                    if (-not $profileComboBox.DroppedDown) {
+                        return
+                    }
                     $dialog = New-Object System.Windows.Forms.OpenFileDialog
                     $dialog.Filter = 'Pkeyconfig files (*.xrm-ms;*.xml;*.xrm)|*.xrm-ms;*.xml;*.xrm|All files (*.*)|*.*'
                     $dialog.InitialDirectory = if ($profileState['CustomPath']) {
@@ -2364,6 +2413,7 @@ if (Test-Path `$kc) {
         })
 
     $installationIdFileTextBox.Add_MouseDown({
+            if ($_.Button -ne 'Left') { return }
             Invoke-UiAction {
                 $dialog = New-Object System.Windows.Forms.OpenFileDialog
                 $dialog.Filter = 'Text files (*.txt)|*.txt|All files (*.*)|*.*'
@@ -2397,12 +2447,11 @@ if (Test-Path `$kc) {
     $getCidButton.Add_Click({
             if ($this.Tag -is [scriptblock]) { & $this.Tag; return }
             Invoke-UiAction {
-                if (-not (Confirm-ActivationSlotUse)) {
-                    return
-                }
-
                 $arguments = @{}
                 if (-not (Resolve-BatchOrSingleInput -InputTextBox $installationIdTextBox -FileTextBox $installationIdFileTextBox -LogsCheckBox $manualCidLogsCheckBox -SingleItemMaxLength 99 -FileArgumentKey 'IidFile' -SingleArgumentKey 'InstallationId' -Arguments $arguments)) {
+                    return
+                }
+                if (($arguments['IidFile'] -or $arguments['InstallationId']) -and -not (Confirm-ActivationSlotUse -Action 'Getting a CID')) {
                     return
                 }
                 if ($manualCidLogsCheckBox.Checked) {
@@ -2415,7 +2464,7 @@ if (Test-Path `$kc) {
 
     $populateInstalledProductsButton.Add_Click({
             Invoke-UiAction {
-                if (-not (Confirm-ActivationSlotUse)) {
+                if (-not (Confirm-ActivationSlotUse -Action 'Getting a CID')) {
                     return
                 }
 
@@ -2446,6 +2495,18 @@ if (Test-Path `$kc) {
             }
         })
 
+    $keyTextBox.Add_KeyDown({
+            if ($_.Control -and $_.KeyCode -eq 'A') {
+                $keyTextBox.SelectAll()
+                $_.SuppressKeyPress = $true
+            }
+        })
+    $installationIdTextBox.Add_KeyDown({
+            if ($_.Control -and $_.KeyCode -eq 'A') {
+                $installationIdTextBox.SelectAll()
+                $_.SuppressKeyPress = $true
+            }
+        })
     $idCheckerIdTextBox.Add_KeyDown({
             if ($_.Control -and $_.KeyCode -eq 'A') {
                 $idCheckerIdTextBox.SelectAll()
@@ -2529,6 +2590,7 @@ if (Test-Path `$kc) {
         })
 
     $readerFileTextBox.Add_MouseDown({
+            if ($_.Button -ne 'Left') { return }
             Invoke-UiAction {
                 $dialog = New-Object System.Windows.Forms.OpenFileDialog
                 $dialog.Filter = 'Pkeyconfig files (*.xrm-ms;*.xml;*.xrm)|*.xrm-ms;*.xml;*.xrm|All files (*.*)|*.*'
@@ -2540,6 +2602,7 @@ if (Test-Path `$kc) {
             }
         })
     $readerFolderTextBox.Add_MouseDown({
+            if ($_.Button -ne 'Left') { return }
             Invoke-UiAction {
                 $selectedPath = Select-FolderDialog -Title 'Select a folder containing PKeyConfig files' -InitialDirectory (Get-DefaultConfigRoot) -OwnerWindow $mainWindow
                 if ($selectedPath) {
@@ -2595,18 +2658,30 @@ if (Test-Path `$kc) {
     }
 
     $scanKeyCheckBox.Add_Click({
+            if (-not $scanTsCheckBox.Checked -and -not $scanDpidCheckBox.Checked) {
+                $scanKeyCheckBox.Checked = $true
+                return
+            }
             $scanKeyCheckBox.Checked = $true
             $scanTsCheckBox.Checked = $false
             $scanDpidCheckBox.Checked = $false
             & $updateScanModeUi
         })
     $scanTsCheckBox.Add_Click({
+            if (-not $scanKeyCheckBox.Checked -and -not $scanDpidCheckBox.Checked) {
+                $scanTsCheckBox.Checked = $true
+                return
+            }
             $scanTsCheckBox.Checked = $true
             $scanKeyCheckBox.Checked = $false
             $scanDpidCheckBox.Checked = $false
             & $updateScanModeUi
         })
     $scanDpidCheckBox.Add_Click({
+            if (-not $scanKeyCheckBox.Checked -and -not $scanTsCheckBox.Checked) {
+                $scanDpidCheckBox.Checked = $true
+                return
+            }
             $scanDpidCheckBox.Checked = $true
             $scanKeyCheckBox.Checked = $false
             $scanTsCheckBox.Checked = $false
@@ -2614,9 +2689,10 @@ if (Test-Path `$kc) {
         })
 
     $scanFileTextBox.Add_MouseDown({
+            if ($_.Button -ne 'Left') { return }
             Invoke-UiAction {
                 $dialog = New-Object System.Windows.Forms.OpenFileDialog
-                $patterns = @($scanFilterTextBox.Text -split '[,; ]+' | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
+                $patterns = @($scanFilterTextBox.Text -split '[,;| ]+' | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })
                 if ($patterns) {
                     $patternText = $patterns -join ';'
                     $dialog.Filter = "Matching files ($patternText)|$patternText|All files (*.*)|*.*"
@@ -2624,7 +2700,7 @@ if (Test-Path `$kc) {
                 else {
                     $dialog.Filter = 'All files (*.*)|*.*'
                 }
-                $dialog.InitialDirectory = "$env:SystemRoot\System32"
+                $dialog.InitialDirectory = if (Test-Path "$env:SystemRoot\Sysnative\reg.exe") { "$env:SystemRoot\Sysnative" } else { "$env:SystemRoot\System32" }
                 if ((Show-OwnedDialog -Dialog $dialog -OwnerWindow $mainWindow) -eq [System.Windows.Forms.DialogResult]::OK) {
                     $scanFileTextBox.Text = [System.IO.Path]::GetFullPath($dialog.FileName)
                     $scanFolderTextBox.Text = $browsePlaceholder
@@ -2632,8 +2708,10 @@ if (Test-Path `$kc) {
             }
         })
     $scanFolderTextBox.Add_MouseDown({
+            if ($_.Button -ne 'Left') { return }
             Invoke-UiAction {
-                $selectedPath = Select-FolderDialog -Title 'Select a folder to scan for product keys' -InitialDirectory "$env:SystemRoot\System32" -OwnerWindow $mainWindow
+                $scanInitialDir = if (Test-Path "$env:SystemRoot\Sysnative\reg.exe") { "$env:SystemRoot\Sysnative" } else { "$env:SystemRoot\System32" }
+                $selectedPath = Select-FolderDialog -Title 'Select a folder to scan for product keys' -InitialDirectory $scanInitialDir -OwnerWindow $mainWindow
                 if ($selectedPath) {
                     $scanFolderTextBox.Text = $selectedPath
                     $scanFileTextBox.Text = $browsePlaceholder
@@ -2662,7 +2740,7 @@ if (Test-Path `$kc) {
     $scanButton.Add_Click({
             if ($this.Tag -is [scriptblock]) { & $this.Tag; return }
             Invoke-UiAction {
-                $patterns = @($scanFilterTextBox.Text.Trim() -split '[,; ]+' | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLower() })
+                $patterns = @($scanFilterTextBox.Text.Trim() -split '[,;| ]+' | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLower() })
                 $filePath = $scanFileTextBox.Text.Trim()
                 $folderPath = $scanFolderTextBox.Text.Trim()
 

@@ -290,7 +290,7 @@ if ($KeyFile) {
     $batchStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $resolvedKeyFile = [System.IO.Path]::GetFullPath($KeyFile)
 
-    if (-not (Test-Path $resolvedKeyFile -PathType Leaf)) {
+    if (-not (Test-Path -LiteralPath $resolvedKeyFile -PathType Leaf)) {
         Write-Color "File not found or not a file: $resolvedKeyFile" "BgRed"
         return
     }
