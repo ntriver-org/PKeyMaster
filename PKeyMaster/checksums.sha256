@@ -179,7 +179,7 @@ d758ff8c9511aad5648b429bc74c076438cee26a8778a8b0db53b498cd4bcbf4 *BIN\PKeyConfig
 d310e0c0e45d08db12a6010954ffd6400154a206060cb7910af52697aef31be0 *BIN\PKeyConfigs\Windows - Server\Production\Main\9200 - Windows 8 - Server 2012\pkeyconfig.xrm-ms
 b8e8b0ff5c1066562497aede3702089c248382c5d38cd26a70ecfbc8fea90aeb *BIN\PKeyConfigs\Windows - Server\Production\Main\9600 - Windows 8.1 - Server 2012 R2\pkeyconfig.xrm-ms
 db81d999b0c44a4a96b9a2e99d43faed8eb0cbb06886e4c21905f6f586e84866 *BIN\PKeyConfigsMap.json
-89bc2d22e2d162a3981d224702f6c2ffe9fdfe13be58282d0d16a98d15f37034 *BIN\PreVistaRanges.csv
+4b584d27afc68f8ecbfc5867b3edc8c31cfe8fd74e0ba7a7df92671dece8e886 *BIN\PreVistaRanges.csv
 c622301660b0f5568d81dffe24a156866643b5f3da89b070f471db21ac1e636d *BIN\PublishLicense.xml
 2b88cf6348dac23173953f3cbe15b389ab42fcb276be72a1a162c101cc6b731f *BIN\Scripts\DecodePKey2009.ps1
 6f18cec6e095b17652f73c0dd2b73388c4c58066368b6f4b1a9663479b101c47 *BIN\Scripts\DecodePKey980-PKey986.ps1

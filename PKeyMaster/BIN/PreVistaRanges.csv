@@ -786,8 +786,6 @@ Office 2007 Enterprise Edition,Retail,MSDN,858,000000,860,999999,82,130
 Office 2007 Enterprise Edition,Retail,MSDN,861,000000,870,999999,82,130
 Office 2007 Enterprise Edition,Retail,HomeUse,871,000000,900,999999,82,130
 Office 2007 Enterprise Edition,VLK,N/A,707,000000,726,999999,82,130
-Plus! Windows XP Edition,Retail,N/A,980,000000,980,999999,08,8
-Plus! Windows XP Edition,OEM,N/A,000,000000,000,000000,09,9
 Age of Empires III,Retail,N/A,001,000000,001,999999,50,80
 Age of Empires III,Retail,N/A,142,000000,142,999999,50,80
 Age of Empires III,Retail,N/A,144,000000,144,999999,50,80
@@ -908,3 +906,42 @@ Windows XP Professional Evaluation,Retail,N/A,005,000000,110,999999,28,40
 Windows XP Professional Evaluation,OEM,N/A,005,000000,110,999999,29,41
 Windows Server 2003 Standard Evaluation,Retail,N/A,005,000000,014,999999,56,86
 Windows Server 2003 Standard Evaluation,OEM,N/A,000,000000,999,999999,57,87
+Office Small Business Accounting 2006,Retail,Trial,100,000000,100,999999,52,82
+Office Small Business Accounting 2006,Retail,Trial,102,000000,106,999999,52,82
+Office Small Business Accounting 2006,Retail,MSDN,336,000000,336,000000,52,82
+Office Small Business Accounting 2006,OEM,Trial,101,000000,101,999999,53,83
+Office Small Business Accounting 2006,OEM,Trial,107,000000,109,999999,53,83
+Office Small Business Accounting 2006,OEM,Perpetual,900,000000,921,999999,53,83
+Office Small Business Accounting 2006,VLK,N/A,640,000000,640,000000,52,82
+Office Accounting 2007,Retail,Trial,100,000000,100,999999,52,82
+Office Accounting 2007,Retail,Trial,102,000000,106,999999,52,82
+Office Accounting 2007,Retail,Trial,338,000000,340,999999,52,82
+Office Accounting 2007,Retail,MSDN,336,007005,336,007005,52,82
+Office Accounting 2007,Retail,Perpetual,745,000000,770,999999,52,82
+Office Accounting 2007,OEM,Trial,101,000000,101,999999,53,83
+Office Accounting 2007,OEM,Trial,107,000000,109,999999,53,83
+Office Accounting 2007,OEM,Perpetual,900,000000,921,999999,53,83
+Office Accounting 2007,VLK,N/A,640,007005,645,007005,52,82
+Office Accounting Express 2007,Retail,N/A,980,000000,980,000000,08,8
+Office Accounting 2008,Retail,Trial,102,000000,106,999999,52,82
+Office Accounting 2008,Retail,Trial,338,000000,340,999999,52,82
+Office Accounting 2008,Retail,MSDN,336,007005,336,007005,52,82
+Office Accounting 2008,Retail,Perpetual,745,000000,770,999999,52,82
+Office Accounting 2008,OEM,Trial,101,000000,101,999999,53,83
+Office Accounting 2008,OEM,Trial,107,000000,109,999999,53,83
+Office Accounting 2008,OEM,Perpetual,900,000000,921,999999,53,83
+Office Accounting 2008,VLK,N/A,640,007005,645,007005,52,82
+Office Accounting Express 2008,Retail,N/A,980,000000,980,000000,08,8
+Office Accounting 2009,Retail,Trial,102,000000,106,999999,52,82
+Office Accounting 2009,Retail,Trial,338,000000,340,999999,52,82
+Office Accounting 2009,Retail,MSDN,336,007005,336,007005,52,82
+Office Accounting 2009,Retail,Perpetual,745,000000,770,999999,52,82
+Office Accounting 2009,OEM,Trial,101,000000,101,999999,53,83
+Office Accounting 2009,OEM,Trial,107,000000,109,999999,53,83
+Office Accounting 2009,OEM,Perpetual,900,000000,921,999999,53,83
+Office Accounting 2009,VLK,N/A,640,007005,645,007005,52,82
+Office Accounting Express 2009,Retail,N/A,980,000000,980,000000,08,8
+Microsoft Plus! for Windows XP,Retail,N/A,980,000000,980,000000,08,8
+Microsoft Plus! for Windows XP,OEM,N/A,000,000000,000,000000,09,9
+Microsoft Plus! Digital Media Edition,Retail,N/A,140,000000,140,999999,52,82
+Microsoft Plus! Digital Media Edition,OEM,N/A,000,000000,999,999999,53,83
