@@ -33,7 +33,7 @@
     30-bit product key serial number / Key ID for PKey2005 and PKey2009.
 
 .PARAMETER Security
-    Security/Auth value: 10-bit for PKey2005, OfficeAcc, Office2003, and Office2007;
+    Security value: 10-bit for PKey2005, OfficeAcc, Office2003, and Office2007;
     53-bit for PKey2009.
 
 .PARAMETER Upgrade

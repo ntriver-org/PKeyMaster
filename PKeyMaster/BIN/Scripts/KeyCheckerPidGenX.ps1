@@ -475,7 +475,7 @@ if ($algorithmId -match "980|986") {
     $dataObj = Invoke-PassThruScript "DecodePKey980-PKey986.ps1" @{ productKey = $ProductKey; binkIdHex = ("0x{0:X}" -f $groupId) }
     if ($dataObj) {
         $decodeHash = $dataObj.Hash
-        $decodeAuth = $dataObj.Auth
+        $decodeSecurity = $dataObj.Security
         $decodeSig = $dataObj.Signature
     }
 }
@@ -563,7 +563,7 @@ if ($null -ne $keyId) { Write-Output ($f -f "Key ID", ("{0} (0x{0:X})" -f $keyId
 if ($null -ne $details.ChannelId) { Write-Output ($f -f "Channel ID", ("{0} (0x{0:X})" -f $details.ChannelId)) }
 if ($null -ne $details.Sequence) { Write-Output ($f -f "Sequence", ("{0} (0x{0:X})" -f $details.Sequence)) }
 if ($null -ne $decodeHash) { Write-Output ($f -f "Hash", ("{0} (0x{0:X})" -f $decodeHash)) }
-if ($null -ne $decodeAuth) { Write-Output ($f -f "Auth", ("{0} (0x{0:X})" -f $decodeAuth)) }
+if ($null -ne $decodeSecurity) { Write-Output ($f -f "Security", ("{0} (0x{0:X})" -f $decodeSecurity)) }
 if ($null -ne $decodeSig) { Write-Output ($f -f "Signature", ("{0} (0x{0:X})" -f $decodeSig)) }
 if ($null -ne $pkey2009DecodedSecurity) { Write-Output ($f -f "Security", ("{0} (0x{0:X})" -f $pkey2009DecodedSecurity)) }
 if ($null -ne $pkey2009DecodedExtra) { Write-Output ($f -f "PKey2009 Extra", ("{0} (0x{0:X})" -f $pkey2009DecodedExtra)) }

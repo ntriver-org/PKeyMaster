@@ -85,7 +85,7 @@ if ($is2002) {
     $seq = $null
     [int64]$hash = ($keyNum -shr 11) -band 0x7FFFFFFF
     [int64]$sig = ($keyNum -shr 42) -band 0x3FFFFFFFFFFFFFFF
-    [int64]$auth = ($keyNum -shr 104) -band 0x3FF
+    [int64]$security = ($keyNum -shr 104) -band 0x3FF
     $fmt = "Bink2002"
 }
 else {
@@ -95,7 +95,7 @@ else {
     $seq = $serial % 1000000
     [int64]$hash = ($keyNum -shr 31) -band 0xFFFFFFF
     [int64]$sig = ($keyNum -shr 59) -band 0xFFFFFFFFFFFFFF
-    $auth = $null
+    $security = $null
     $fmt = "Bink1998"
 }
 
@@ -115,7 +115,7 @@ Write-Output ($f -f "Channel ID", $channel)
 if (-not $is2002) { Write-Output ($f -f "Sequence", $seq) }
 Write-Output ($f -f "Hash", $hash)
 Write-Output ($f -f "Signature", $sig)
-if ($is2002) { Write-Output ($f -f "Auth", $auth) }
+if ($is2002) { Write-Output ($f -f "Security", $security) }
 Write-Output ""
 Write-Output "Note: Key is decoded but not verified."
 
@@ -132,7 +132,7 @@ if ($PassThru) {
         Channel   = $channel
         Sequence  = $seq
         Hash      = $hash
-        Auth      = $auth
+        Security  = $security
         Signature = $sig
         Upgrade   = $upg
     }
