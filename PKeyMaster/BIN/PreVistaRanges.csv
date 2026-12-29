@@ -859,12 +859,28 @@ Office Communicator 2005,Retail,N/A,000,000000,999,999999,00,0
 Office Communicator 2005,OEM,N/A,000,000000,999,999999,01,1
 Office Communicator 2007,Retail,N/A,000,000000,999,999999,0C,12
 Office Communicator 2007,OEM,N/A,000,000000,999,999999,0D,13
-Office for Mac 2004,Retail,N/A,000,000000,999,999999,18,24
+Office for Mac v.X,Retail,N/A,085,000000,110,999999,18,24
+Office for Mac v.X,OEM,N/A,000,000000,999,999999,19,25
+Office for Mac v.X,VLK,N/A,270,000000,270,999999,18,24
+Office for Mac v.X Applications,Retail,N/A,112,000000,119,999999,18,24
+Office for Mac v.X Applications,OEM,N/A,000,000000,999,999999,19,25
+Office for Mac v.X Applications,VLK,N/A,270,000000,270,999999,18,24
+Office for Mac 2004,Retail,Perpetual,130,000000,134,999999,18,24
+Office for Mac 2004,Retail,Upgrade,135,000000,139,999999,18,24
 Office for Mac 2004,OEM,N/A,000,000000,999,999999,19,25
 Office for Mac 2004,VLK,N/A,270,000000,270,999999,18,24
-Office for Mac 2008,Retail,N/A,000,000000,999,999999,18,24
+Office for Mac 2004 Applications,Retail,Perpetual,140,000000,144,999999,18,24
+Office for Mac 2004 Applications,Retail,Upgrade,145,000000,149,999999,18,24
+Office for Mac 2004 Applications,OEM,N/A,000,000000,999,999999,19,25
+Office for Mac 2004 Applications,VLK,N/A,270,000000,270,999999,18,24
+Office for Mac 2008,Retail,Perpetual,496,000000,513,999999,18,24
+Office for Mac 2008,Retail,Upgrade,514,000000,516,999999,18,24
 Office for Mac 2008,OEM,N/A,000,000000,999,999999,19,25
 Office for Mac 2008,VLK,N/A,270,000000,270,999999,18,24
+Office for Mac 2008 Applications,Retail,Perpetual,126,000002,126,250001,18,24
+Office for Mac 2008 Applications,Retail,Upgrade,127,000002,127,250001,18,24
+Office for Mac 2008 Applications,OEM,N/A,000,000000,999,999999,19,25
+Office for Mac 2008 Applications,VLK,N/A,270,000000,270,999999,18,24
 Office Sharepoint Server 2007,Retail,N/A,777,000000,999,999999,74,116
 Office Sharepoint Server 2007,OEM,N/A,727,000000,776,999999,75,117
 Office Sharepoint Server 2007,VLK,N/A,707,000000,726,999999,74,116
