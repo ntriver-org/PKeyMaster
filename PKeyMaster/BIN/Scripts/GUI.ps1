@@ -125,7 +125,8 @@ function Add-OutputLines {
                                 $parsed = [System.Drawing.Color]::FromName($f)
                                 if ($parsed.IsKnownColor) { $currentColor = $parsed }
                             }
-                        } catch { }
+                        }
+                        catch { }
                     }
                     if ($b -ne '-') {
                         try {
@@ -136,7 +137,8 @@ function Add-OutputLines {
                                 $parsed = [System.Drawing.Color]::FromName($b)
                                 if ($parsed.IsKnownColor) { $currentBackColor = $parsed }
                             }
-                        } catch { }
+                        }
+                        catch { }
                     }
 
                     $lastIndex = $m.Index + $m.Length
@@ -1233,7 +1235,7 @@ if (Test-Path -LiteralPath `$kc) {
         "`r`n  [c:White:-]ActConfig ID        [c:Gainsboro:-]- Decodes ActConfig ID." +
         "`r`n  [c:White:-]Activation ID       [c:Gainsboro:-]- Looks up Activation ID in PKeyConfigs with Store API fallback." +
         "`r`n  [c:White:-]Part Number         [c:Gainsboro:-]- Looks up Part Number in PKeyConfigs with Store API fallback." +
-        "`r`n  [c:White:-]Installation ID     [c:Gainsboro:-]- Decodes 54-digit or 63-digit Installation ID (IID)." +
+        "`r`n  [c:White:-]Installation ID     [c:Gainsboro:-]- Decodes 50, 54, 59, or 63-digit Installation ID (IID)." +
         "`r`n  [c:White:-]Label ID            [c:Gainsboro:-]- Decodes Label ID." +
         "`r`n  [c:White:-]Product ID          [c:Gainsboro:-]- Decodes 20-digit Product ID (PID)." +
         "`r`n  [c:White:-]Extended Product ID [c:Gainsboro:-]- Decodes Extended Product ID (EPID).`r`n" +
@@ -1663,7 +1665,7 @@ if (Test-Path -LiteralPath `$kc) {
     $checkActConfigIdButton = New-FormButton -Text 'Check ActConfig ID' -Tooltip 'Checks an ActConfig ID string (Windows Vista, Office 2010, and all newer versions).'
     $checkActivationIdButton = New-FormButton -Text 'Check Activation ID' -Tooltip 'Looks up an Activation ID GUID in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
     $checkPartNumberButton = New-FormButton -Text 'Check Part Number' -Tooltip 'Looks up a product part number in PKeyConfigs with Store API fallback (Windows Vista, Office 2010, and all newer versions).'
-    $checkInstallationIdButton = New-FormButton -Text 'Check Installation ID' -Tooltip 'Checks an Installation ID string (54-digit PKey2005 or 63-digit PKey2009).'
+    $checkInstallationIdButton = New-FormButton -Text 'Check Installation ID' -Tooltip 'Checks a 50, 54, 59, or 63-digit Installation ID (PKey2005/2009, Windows XP/Server 2003, Plus! DME, Office XP/2003/2007/Accounting).'
     $idCheckerSeparator = New-WinFormsControl -TypeName 'Label' -Properties @{ AutoSize = $false; BorderStyle = 'Fixed3D' }
     $idCheckerTopPanel.Controls.AddRange(@(
             $idCheckerIdLabel, $idCheckerIdTextBox,

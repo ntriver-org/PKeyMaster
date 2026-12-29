@@ -587,7 +587,7 @@ function Resolve-StoreKeys {
 
 Write-Output "________________________________________"
 Write-Output ""
-Write-Output "Checking keys in SPP trusted store..."
+Write-Color "Checking keys in SPP trusted store..." "BgGray"
 Write-Output "________________________________________"
 Write-Output ""
 
@@ -682,7 +682,7 @@ if ($targetStorePath) {
 if (-not $cleanStorePath) {
     Write-Output "________________________________________"
     Write-Output ""
-    Write-Output "Checking keys in OSPP trusted store..."
+    Write-Color "Checking keys in OSPP trusted store..." "BgGray"
     Write-Output "________________________________________"
     Write-Output ""
 

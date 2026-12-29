@@ -750,7 +750,7 @@ function Invoke-PassThruScript([string]$ScriptPath, [hashtable]$Params = @{}) {
 # ===============================================================================================================================
 
 function Test-IidMod7([string]$IID) {
-    if (-not $IID -or $IID -notmatch '^([0-9]{50}|[0-9]{54}|[0-9]{63})$' -or $IID -match '^0+$') { return $false }
+    if (-not $IID -or $IID -notmatch '^([0-9]{50}|[0-9]{54}|[0-9]{59}|[0-9]{63})$' -or $IID -match '^0+$') { return $false }
 
     $len = $IID.Length
     $blockSize = if ($len -eq 63) { 7 } else { 6 }
