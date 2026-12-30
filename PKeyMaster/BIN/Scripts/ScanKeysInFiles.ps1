@@ -6,7 +6,9 @@
     Searches a file, folder, or predefined list of known Windows/Office key
     files for 5x5 product keys by reading raw bytes as UTF-8, Unicode, and
     Big-Endian Unicode, or by decrypting SPP trusted store files.
-    Unique keys are extracted per source file.
+    Unique keys are extracted per source file. When -Logs is enabled and
+    pkeyhelper.dll is scanned, an additional CSV with parsed edition and key
+    metadata is exported alongside the text log.
 
 .PARAMETER File
     Path to a single file to scan.
@@ -73,7 +75,7 @@ $lineSeparator = "______________________________________________________________
 
 # 5x5 key regex (case-insensitive, includes N for PKey2009, Z for redeem keys)
 $KeyChars = 'BCDFGHJKMPQRTVWXY2346789N'
-$KEY_PATTERN = "(?i)([$KeyChars]{5}[^A-Z0-9\r\n]{1,8}){4}[$KeyChars]{4}[${KeyChars}Z]|(?<![A-Z0-9])[$KeyChars]{24}[${KeyChars}Z](?![A-Z0-9])"
+$KEY_PATTERN = "(?i)[$KeyChars]{5}(?<sep>[^A-Z0-9\r\n]{1,8})[$KeyChars]{5}\k<sep>[$KeyChars]{5}\k<sep>[$KeyChars]{5}\k<sep>[$KeyChars]{4}[${KeyChars}Z]|(?<![A-Z0-9])[$KeyChars]{24}[${KeyChars}Z](?![A-Z0-9])"
 
 function Get-KnownKeyFiles {
     # Returns live Windows and Office files known to contain product keys.
@@ -138,6 +140,148 @@ function Get-KnownKeyFiles {
     return @($candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf -ErrorAction SilentlyContinue })
 }
 
+# ===============================================================================================================================
+
+function Export-PKeyHelperCsv {
+    # Dynamically parse PE32+ .rdata tables (no hardcoded offsets) from pkeyhelper.dll and export to CSV.
+    param([string]$FilePath, [string[]]$Keys, [string]$CsvPath)
+
+    $b = [System.IO.File]::ReadAllBytes($FilePath)
+    $keyRx = "^[$KeyChars]{5}-[$KeyChars]{5}-[$KeyChars]{5}-[$KeyChars]{5}-[$KeyChars]{4}[${KeyChars}Z]$"
+    $cidRx = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    $pfnRx = '^Microsoft\.Windows\.(\d+)\.([^_]+)_8wekyb3d8bbwe$'
+    $channelMap = @{ 0 = 'Default'; 1 = 'Retail'; 2 = 'OEM'; 3 = 'Volume:GVLK'; 4 = 'Volume:MAK'; 5 = 'Eval'; 6 = 'Paygo' }
+    $subTypeMap = @{ 1 = 'qihoo'; 2 = 'tencent'; 3 = 'mstest' }
+
+    $newRow = {
+        param($Key = '', $EdId = '', $EdName = '', $Part = '', $Pfn = '', $Cid = '', $IsDef = '', $Src = '')
+        [PSCustomObject]@{
+            ProductKey = $Key; EditionId = $EdId; EditionName = $EdName; PartNumber = $Part; PFN = $Pfn
+            ContentId = $Cid; Channel = ''; SubType = ''; IsDefault = $IsDef; Source = $Src
+        }
+    }
+
+    $t1 = @{}; $extraRows = @{}; $seenKeys = @{}
+    $rows = New-Object 'System.Collections.Generic.List[object]'
+
+    $pe = if ($b.Length -ge 0x40) { [BitConverter]::ToInt32($b, 0x3C) } else { 0 }
+    $rdRp = -1; $rdRs = 0; $rdMin = [uint64]0; $rdMax = [uint64]0; $rdBias = [uint64]0
+    if ($pe -gt 0 -and ($pe + 56) -le $b.Length -and [BitConverter]::ToUInt32($b, $pe) -eq 0x4550 -and [BitConverter]::ToUInt16($b, $pe + 24) -eq 0x20B) {
+        $base = [BitConverter]::ToUInt64($b, $pe + 48)
+        $secOff = $pe + 24 + [BitConverter]::ToUInt16($b, $pe + 20)
+        for ($i = 0; $i -lt [BitConverter]::ToUInt16($b, $pe + 6); $i++) {
+            $s = $secOff + $i * 40
+            if (($s + 40) -gt $b.Length) { break }
+            if ([Text.Encoding]::ASCII.GetString($b, $s, 8).TrimEnd([char]0) -eq '.rdata') {
+                $rdVa = [uint64][BitConverter]::ToUInt32($b, $s + 12)
+                $rdRs = [int][BitConverter]::ToUInt32($b, $s + 16)
+                $rdRp = [int][BitConverter]::ToUInt32($b, $s + 20)
+                $rdMin = $base + $rdVa; $rdMax = $rdMin + [uint64]$rdRs; $rdBias = $rdMin - [uint64]$rdRp
+                break
+            }
+        }
+    }
+
+    $readW = {
+        param([uint64]$Va, [int]$Max = 128)
+        if ($Va -lt $rdMin -or $Va -ge $rdMax) { return '' }
+        $o = [int]($Va - $rdBias)
+        $chars = [Math]::Min($Max, ($b.Length - $o) -shr 1)
+        if ($chars -le 0) { return '' }
+        $s = [Text.Encoding]::Unicode.GetString($b, $o, $chars * 2)
+        $z = $s.IndexOf([char]0)
+        if ($z -gt 0) { return $s.Substring(0, $z) }
+        return ''
+    }
+
+    if ($rdRp -ge 0) {
+        $rdEnd = [Math]::Min($b.Length, $rdRp + $rdRs)
+
+        # Table 1: { LPWSTR Name; uint32 Id; uint32 Pad; } (16 B)
+        $run = New-Object 'System.Collections.Generic.List[hashtable]'
+        for ($o = $rdRp; $o -le ($rdEnd - 16); $o += 8) {
+            $id = [BitConverter]::ToUInt32($b, $o + 8); $pad = [BitConverter]::ToUInt32($b, $o + 12); $np = [BitConverter]::ToUInt64($b, $o)
+            if ($id -le 2000 -and $pad -eq 0 -and $np -ge $rdMin -and $np -lt $rdMax) {
+                $name = & $readW $np 64
+                if ($name -cmatch '^[a-z0-9_]+$') { $run.Add(@{ Id = [string]$id; Name = $name }); $o += 8; continue }
+            }
+            if ($run.Count -ge 50) { break }
+            $run.Clear()
+        }
+        if ($run.Count -ge 50) {
+            foreach ($e in $run) { if (-not $t1.ContainsKey($e.Id)) { $t1[$e.Id] = $e.Name } }
+        }
+
+        # Table 2: { LPWSTR PFN; LPWSTR ContentId; LPWSTR ProductKey; } (24 B)
+        for ($o = $rdRp; $o -le ($rdEnd - 24); $o += 8) {
+            $pp = [BitConverter]::ToUInt64($b, $o)
+            if ($pp -ge $rdMin -and $pp -lt $rdMax -and (& $readW $pp 80) -match $pfnRx) {
+                $edId = $Matches[1]; $part = $Matches[2]; $pfn = $Matches[0]
+                $cid = & $readW ([BitConverter]::ToUInt64($b, $o + 8)) 40
+                $key = & $readW ([BitConverter]::ToUInt64($b, $o + 16)) 32
+                if ($cid -match $cidRx -and $key -match $keyRx) {
+                    $rows.Add((& $newRow -Key $key -EdId $edId -Part $part -Pfn $pfn -Cid $cid -Src 'PfnTable'))
+                    $seenKeys[$key] = $true; $o += 16; continue
+                }
+            }
+            if ($rows.Count -gt 0) { break }
+        }
+
+        # Table 3: { uint32 EdId; uint32 Ch; uint32 SubType; uint32 T2Idx; LPWSTR Key; uint32 IsDef; uint32 Pad; } (32 B)
+        $t2Count = $rows.Count
+        if ($t2Count -gt 0) {
+            $t3 = New-Object 'System.Collections.Generic.List[hashtable]'
+            for ($o = $rdRp; $o -le ($rdEnd - 32); $o += 8) {
+                $edId = [BitConverter]::ToUInt32($b, $o); $ch = [BitConverter]::ToUInt32($b, $o + 4)
+                $sub = [BitConverter]::ToUInt32($b, $o + 8); $idx = [BitConverter]::ToUInt32($b, $o + 12)
+                $kp = [BitConverter]::ToUInt64($b, $o + 16); $def = [BitConverter]::ToUInt32($b, $o + 24); $pad = [BitConverter]::ToUInt32($b, $o + 28)
+                if ($edId -ge 1 -and $edId -le 2000 -and $ch -le 10 -and $sub -le 10 -and ($idx -lt $t2Count -or $idx -eq 9999) -and $def -le 1 -and $pad -eq 0 -and ($kp -eq 0 -or ($kp -ge $rdMin -and $kp -lt $rdMax))) {
+                    $ks = if ($kp -eq 0) { '' } else { & $readW $kp 32 }
+                    if ($ks -eq '' -or $ks -match $keyRx) {
+                        $t3.Add(@{ EdId = [string]$edId; Ch = [int]$ch; Sub = [int]$sub; Idx = [int]$idx; Key = $ks; IsDef = [bool]$def })
+                        $o += 24; continue
+                    }
+                }
+                if ($t3.Count -ge 10) { break }
+                $t3.Clear()
+            }
+
+            if ($t3.Count -ge 10) {
+                foreach ($e in $t3) {
+                    $chName = if ($channelMap.ContainsKey($e.Ch)) { $channelMap[$e.Ch] } else { [string]$e.Ch }
+                    $subName = if ($subTypeMap.ContainsKey($e.Sub)) { $subTypeMap[$e.Sub] } else { '' }
+                    $ref = if ($e.Idx -lt $t2Count) { $rows[$e.Idx] } else { $null }
+                    $row = if (-not $e.Key) { $ref } else {
+                        $id = "$($e.EdId)|$($e.Key)"
+                        if (-not $extraRows.ContainsKey($id)) {
+                            $extraRows[$id] = & $newRow -Key $e.Key -EdId $e.EdId -Part $(if ($ref) { $ref.PartNumber } else { '' }) -Pfn $(if ($ref) { $ref.PFN } else { '' }) -Cid $(if ($ref) { $ref.ContentId } else { '' }) -IsDef $e.IsDef -Src 'SkuTable'
+                            $rows.Add($extraRows[$id]); $seenKeys[$e.Key] = $true
+                        }
+                        $extraRows[$id]
+                    }
+                    if (-not $row) { continue }
+                    if (-not $row.Channel) { $row.Channel = $chName } elseif (($row.Channel -split '; ') -notcontains $chName) { $row.Channel += "; $chName" }
+                    if ($subName -and -not $row.SubType) { $row.SubType = $subName }
+                    if ($e.IsDef) { $row.IsDefault = $true } elseif ($row.IsDefault -eq '') { $row.IsDefault = $false }
+                }
+            }
+        }
+    }
+
+    $seenEdIds = @{}
+    foreach ($r in $rows) {
+        if ($r.EditionId) { $seenEdIds[$r.EditionId] = $true; if ($t1.ContainsKey($r.EditionId)) { $r.EditionName = $t1[$r.EditionId] } }
+    }
+    foreach ($k in $Keys) { if (-not $seenKeys.ContainsKey($k)) { $rows.Add((& $newRow -Key $k -Src 'RawBinary')) } }
+    foreach ($id in $t1.Keys) { if (-not $seenEdIds.ContainsKey($id)) { $rows.Add((& $newRow -EdId $id -EdName $t1[$id] -Src 'EditionTable')) } }
+
+    $sorted = @($rows | Sort-Object @{ Expression = { if ($_.EditionId) { [int]$_.EditionId } else { [int]::MaxValue } } }, PFN, Channel, ProductKey)
+    @('sep=,') + @($sorted | ConvertTo-Csv -NoTypeInformation) | Out-File -LiteralPath $CsvPath -Encoding UTF8
+    return $sorted.Count
+}
+
+# ===============================================================================================================================
+
 function Invoke-FileKeyScan {
     # Scan a file for keys, print them, and optionally save them.
     param(
@@ -157,6 +301,8 @@ function Invoke-FileKeyScan {
 
     $Tracker.Files++
     $Tracker.Total += $Keys.Count
+    $isPKeyHelper = [System.IO.Path]::GetFileName($FilePath) -ieq 'pkeyhelper.dll'
+    if ($isPKeyHelper) { $Tracker.SawPKeyHelper = $true }
 
     $countLabel = if ($Keys.Count -eq 1) { "1 key" } else { "$($Keys.Count) keys" }
     Write-Color "[$FilePath] ($countLabel)" "BgGreen"
@@ -176,6 +322,12 @@ function Invoke-FileKeyScan {
         $safeName = $fullPath -replace '[:\\/]', '-'
         $outPath = Join-Path $LogRoot "$safeName.txt"
         ($Keys -join "`r`n") | Out-File -LiteralPath $outPath -Encoding UTF8
+        if ($isPKeyHelper) {
+            $csvPath = Join-Path $LogRoot "$safeName.csv"
+            $csvCount = Export-PKeyHelperCsv -FilePath $fullPath -Keys $Keys -CsvPath $csvPath
+            Write-Output ($f -f "PKeyHelper CSV", "$csvPath ($csvCount rows)")
+            Write-Output $lineSeparator
+        }
         if ($KnownFiles -or $isFolder) {
             if ($KnownFiles) {
                 $category = if ($fullPath -like '*office*') { 'Office' } else { 'Windows' }
@@ -214,6 +366,7 @@ $tracker = @{
     Unique        = @{}
     UniqueWindows = @{}
     UniqueOffice  = @{}
+    SawPKeyHelper = $false
 }
 $logRoot = if ($Logs) {
     Join-Path ([Environment]::GetFolderPath("Desktop")) ("PKeyMaster-Logs\ScanKeys\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss_fff"))
@@ -355,6 +508,9 @@ if ($tracker.SavedFiles -gt 0) {
     if (Test-Path -LiteralPath $logRoot -PathType Container) {
         Invoke-Item -LiteralPath $logRoot
     }
+}
+elseif ($tracker.SawPKeyHelper -and -not $Logs) {
+    Write-Color ($f -f "Tip", "Enable Logs to export pkeyhelper.dll metadata as CSV.") "FgYellow"
 }
 
 Write-Output ""

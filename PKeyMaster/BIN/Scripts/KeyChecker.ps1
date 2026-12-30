@@ -138,7 +138,7 @@ $colsPidGenX = @(
 
 # Standard 5x5 key (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX) (includes N for PKey2009, Z for redeem keys)
 $KeyChars = 'BCDFGHJKMPQRTVWXY2346789N'
-$Win5x5 = "([$KeyChars]{5}[^A-Z0-9\r\n]{1,8}){4}[$KeyChars]{4}[${KeyChars}Z]|(?<![A-Z0-9])[$KeyChars]{24}[${KeyChars}Z](?![A-Z0-9])"
+$Win5x5 = "[$KeyChars]{5}(?<sep>[^A-Z0-9\r\n]{1,8})[$KeyChars]{5}\k<sep>[$KeyChars]{5}\k<sep>[$KeyChars]{5}\k<sep>[$KeyChars]{4}[${KeyChars}Z]|(?<![A-Z0-9])[$KeyChars]{24}[${KeyChars}Z](?![A-Z0-9])"
 
 # Pre-98 OEM key format (12345-OEM-1234567-12345)
 $PreOEM = '(?<![A-Za-z0-9-])[0-9]{5}-OEM-[0-9]{7}-[0-9]{5}(?![A-Za-z0-9-])'

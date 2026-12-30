@@ -1257,8 +1257,8 @@ if (Test-Path -LiteralPath `$kc) {
         "`r`n [c:Gainsboro:-]Scans files or the system for license metadata.`r`n" +
         "`r`n[c:White:#2B6CB0] Available Scanner Actions: " +
         "`r`n  [c:White:-]Scan Files     [c:Gainsboro:-]- Searches for 5x5 keys, SPP trusted stores (TS), and DPID blobs." +
-        "`r`n  [c:White:-]System Files   [c:Gainsboro:-]- Reference list: $homePageUrl/pkeymaster/scan-keys" +
         "`r`n  [c:White:-]Installed Keys [c:Gainsboro:-]- Extracts keys from the trusted store." +
+        "`r`n  [c:White:-]System Files   [c:Gainsboro:-]- Scans known Windows/Office files (saves logs & CSV)." +
         "`r`n  [c:White:-]Registry       [c:Gainsboro:-]- Scans for DPID blobs of Microsoft products." +
         "`r`n  [c:White:-]BIOS/UEFI MSDM [c:Gainsboro:-]- Reads the OEM keys from the firmware.`r`n"
         & $restoreBox $scanKeysOutputBox $scanKeysText
