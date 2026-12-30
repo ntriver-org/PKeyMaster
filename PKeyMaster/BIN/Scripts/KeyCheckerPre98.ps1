@@ -3,7 +3,7 @@
     Validates pre-Windows 98 era product keys (OEM, 10-digit, 11-digit formats).
 
 .DESCRIPTION
-    Validates pre-98 key formats (Windows 95, NT 4.0, Office 95, 97, 98/2001 Mac)
+    Validates pre-98 key formats (Windows 95, NT 4.0, Plus! 95/Kids/98, Office 95, 97, 98/2001 Mac)
     using digit-sum mod-7 checks, position constraints, and format-specific blacklists.
 
 .PARAMETER Key
@@ -77,8 +77,11 @@ function Resolve-Pre98Key([string]$NormalizedKey) {
             }
         }
         if ($isNumericChannel) {
+            $result.MatchedProducts += "Microsoft Plus! for Windows 95 (Retail)"
+            $result.MatchedProducts += "Microsoft Plus! for Kids (Retail)"
             $result.MatchedProducts += "Office 95 (Retail)"
             if ($validLast1To7) {
+                $result.MatchedProducts += "Microsoft Plus! 98 (Retail)"
                 $result.MatchedProducts += "Office 98 (Mac) (Retail)"
                 $result.MatchedProducts += "Office 2001 (Mac) (Retail)"
             }
@@ -119,6 +122,9 @@ function Resolve-Pre98Key([string]$NormalizedKey) {
             if ($year -ge 95 -or $year -le 2) { $result.MatchedProducts += "Windows 95 (OEM)" }
             if ($year -ge 95 -or $year -le 3) { $result.MatchedProducts += "Windows NT 4.0 (OEM)" }
         }
+        $result.MatchedProducts += "Microsoft Plus! for Windows 95 (OEM)"
+        $result.MatchedProducts += "Microsoft Plus! for Kids (OEM)"
+        $result.MatchedProducts += "Microsoft Plus! 98 (OEM)"
         $result.MatchedProducts += "Office 95 (OEM)"
         $result.MatchedProducts += "Office 97 (OEM)"
         if ($validLast1To7) {

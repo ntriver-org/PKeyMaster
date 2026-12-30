@@ -163,6 +163,9 @@ function Get-Pre98ProductDetails {
             if ($year -ge 95 -or $year -le 2) { $matched += "Windows 95 (OEM)" }
             if ($year -ge 95 -or $year -le 3) { $matched += "Windows NT 4.0 (OEM)" }
         }
+        $matched += "Microsoft Plus! for Windows 95 (OEM)"
+        $matched += "Microsoft Plus! for Kids (OEM)"
+        $matched += "Microsoft Plus! 98 (OEM)"
         $matched += "Office 95 (OEM)"
         $matched += "Office 97 (OEM)"
         if ($validLast1To7) {
@@ -181,9 +184,12 @@ function Get-Pre98ProductDetails {
             }
         }
         if ($isNumericChannel) {
+            $matched += "Microsoft Plus! for Windows 95 (Retail)"
+            $matched += "Microsoft Plus! for Kids (Retail)"
             $matched += "Office 95 (Retail)"
             $matched += "Office 97 (Retail)"
             if ($validLast1To7) {
+                $matched += "Microsoft Plus! 98 (Retail)"
                 $matched += "Office 98 (Mac) (Retail)"
                 $matched += "Office 2001 (Mac) (Retail)"
             }
