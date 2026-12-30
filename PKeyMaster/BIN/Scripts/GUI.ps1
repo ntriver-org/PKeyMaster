@@ -1717,11 +1717,11 @@ if (Test-Path -LiteralPath `$kc) {
     $scanButton = New-FormButton -Text 'Scan' -Tooltip 'Scans the selected file or folder for product keys or Digital Product IDs.'
     $scanKeysSeparator = New-WinFormsControl -TypeName 'Label' -Properties @{ AutoSize = $false; BorderStyle = 'Fixed3D' }
     $scanInstalledKeysButton = New-FormButton -Text 'Get Installed Windows/Office Keys' -Tooltip 'Retrieves the installed Windows and Office product keys from the trusted store.' -Width (Get-ScaledDpi 210)
-    $scanWindowsRegistryButton = New-FormButton -Text 'Get Windows Keys From Registry' -Tooltip 'Extracts the Windows product keys from the registry Digital Product ID blobs.' -Width (Get-ScaledDpi 210)
-    $scanOfficeRegistryButton = New-FormButton -Text 'Get Office Keys From Registry' -Tooltip 'Extracts the Office (MSI version) product keys from the registry Digital Product ID blobs.' -Width (Get-ScaledDpi 210)
+    $scanSystemFilesButton = New-FormButton -Text 'Get Windows/Office Keys From System Files' -Tooltip 'Scans known live Windows and Office system files for product keys and saves logs to the Desktop.' -Width (Get-ScaledDpi 210)
+    $scanWindowsOfficeRegistryButton = New-FormButton -Text 'Get Windows/Office Keys From Registry' -Tooltip 'Extracts the Windows and Office (MSI version) product keys from the registry Digital Product ID blobs.' -Width (Get-ScaledDpi 210)
     $scanOtherRegistryButton = New-FormButton -Text 'Get Other Product Keys From Registry' -Tooltip 'Scans the registry for product keys from other Microsoft products.' -Width (Get-ScaledDpi 210)
     $scanMsdmButton = New-FormButton -Text 'Get MSDM (BIOS/UEFI) Key' -Tooltip 'Reads the OEM product key embedded in the BIOS/UEFI MSDM table.' -Width (Get-ScaledDpi 210)
-    $scanKeysTopPanel.Controls.AddRange(@($scanFileLabel, $scanFileTextBox, $scanFolderLabel, $scanFolderTextBox, $scanFilterLabel, $scanFilterTextBox, $scanRecurseCheckBox, $scanKeyCheckBox, $scanTsCheckBox, $scanDpidCheckBox, $scanLogsCheckBox, $scanButton, $scanKeysSeparator, $scanInstalledKeysButton, $scanWindowsRegistryButton, $scanOfficeRegistryButton, $scanOtherRegistryButton, $scanMsdmButton))
+    $scanKeysTopPanel.Controls.AddRange(@($scanFileLabel, $scanFileTextBox, $scanFolderLabel, $scanFolderTextBox, $scanFilterLabel, $scanFilterTextBox, $scanRecurseCheckBox, $scanKeyCheckBox, $scanTsCheckBox, $scanDpidCheckBox, $scanLogsCheckBox, $scanButton, $scanKeysSeparator, $scanInstalledKeysButton, $scanSystemFilesButton, $scanWindowsOfficeRegistryButton, $scanOtherRegistryButton, $scanMsdmButton))
 
     $scanKeysBottomPanel = New-FormPanel
     $scanKeysOutputBox = New-OutputBox
@@ -1977,8 +1977,8 @@ if (Test-Path -LiteralPath `$kc) {
         $scanRow5Top = $scanRow4Top + $rowStep
 
         $scanInstalledKeysButton.SetBounds($scanRightColumnLeft, $scanRow1Top, $scanRightColumnWidth, $controlHeight)
-        $scanWindowsRegistryButton.SetBounds($scanRightColumnLeft, $scanRow2Top, $scanRightColumnWidth, $controlHeight)
-        $scanOfficeRegistryButton.SetBounds($scanRightColumnLeft, $scanRow3Top, $scanRightColumnWidth, $controlHeight)
+        $scanSystemFilesButton.SetBounds($scanRightColumnLeft, $scanRow2Top, $scanRightColumnWidth, $controlHeight)
+        $scanWindowsOfficeRegistryButton.SetBounds($scanRightColumnLeft, $scanRow3Top, $scanRightColumnWidth, $controlHeight)
         $scanOtherRegistryButton.SetBounds($scanRightColumnLeft, $scanRow4Top, $scanRightColumnWidth, $controlHeight)
         $scanMsdmButton.SetBounds($scanRightColumnLeft, $scanRow5Top, $scanRightColumnWidth, $controlHeight)
 
@@ -2732,9 +2732,9 @@ if (Test-Path -LiteralPath `$kc) {
         $scanDpidCheckBox,
         $scanLogsCheckBox,
         $scanButton,
-        $scanWindowsRegistryButton,
-        $scanOfficeRegistryButton,
         $scanInstalledKeysButton,
+        $scanSystemFilesButton,
+        $scanWindowsOfficeRegistryButton,
         $scanOtherRegistryButton,
         $scanMsdmButton
     )
@@ -2779,21 +2779,21 @@ if (Test-Path -LiteralPath `$kc) {
                     -Completed $null
             }
         })
-    $scanWindowsRegistryButton.Add_Click({
+    $scanSystemFilesButton.Add_Click({
             Invoke-UiAction {
                 Start-ToolTask `
-                    -ScriptName 'ScanKeysInRegistry.ps1' `
-                    -Arguments @{ Windows = $true } `
+                    -ScriptName 'ScanKeysInFiles.ps1' `
+                    -Arguments @{ KnownFiles = $true; Logs = $true } `
                     -OutputBox $scanKeysOutputBox `
                     -ControlsToDisable $scanTaskControls `
                     -Completed $null
             }
         })
-    $scanOfficeRegistryButton.Add_Click({
+    $scanWindowsOfficeRegistryButton.Add_Click({
             Invoke-UiAction {
                 Start-ToolTask `
                     -ScriptName 'ScanKeysInRegistry.ps1' `
-                    -Arguments @{ Office = $true } `
+                    -Arguments @{ Windows = $true; Office = $true } `
                     -OutputBox $scanKeysOutputBox `
                     -ControlsToDisable $scanTaskControls `
                     -Completed $null

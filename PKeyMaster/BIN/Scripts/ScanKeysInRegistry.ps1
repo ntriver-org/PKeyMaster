@@ -66,6 +66,8 @@ if ([Environment]::OSVersion.Version.Build -lt 6001) {
 # Helper functions
 # ===============================================================================================================================
 
+$lineSeparator = "________________________________________________________________________________"
+
 function Format-RegistryKeyResult {
     # Print a formatted DPID result with registry path and value name.
     param([string]$Path, [string]$ValueName, [psobject]$ParsedObj)
@@ -84,7 +86,8 @@ function Invoke-RegScan {
         [string[]]$QueryPaths,
         [string[]]$ExcludePrefixes,
         [Microsoft.Win32.RegistryKey]$BaseKey,
-        [hashtable]$Tracker
+        [hashtable]$Tracker,
+        [string]$Mode = ''
     )
 
     # Seed the stack with normalized relative paths
@@ -141,13 +144,14 @@ function Invoke-RegScan {
                         if ($parsed) {
                             Write-Output ""
                             Format-RegistryKeyResult -Path $fullPath -ValueName $valName -ParsedObj $parsed
-                            Write-Output "________________________________________________________"
+                            Write-Output $lineSeparator
                             if ($Tracker) {
                                 $Tracker.FoundAny = $true
                                 $Tracker.Total++
                                 $k = $parsed.ProductKey
                                 if ($k -and (($k -replace '-', '') -notmatch '^B+$')) {
                                     if (-not $Tracker.Keys.ContainsKey($k)) { $Tracker.Keys[$k] = @{} }
+                                    if ($Mode -and -not $Tracker.Keys[$k].Mode) { $Tracker.Keys[$k].Mode = $Mode }
                                     if ($parsed.EditionType) { $Tracker.Keys[$k].Edition = $parsed.EditionType }
                                     if ($parsed.KeyType) { $Tracker.Keys[$k].KeyType = $parsed.KeyType }
                                 }
@@ -200,7 +204,10 @@ if (-not $baseKey) {
 try {
     # Windows paths: CurrentVersion, IE Registration, and WPA (XP/2003 only)
     if ($Windows) {
-        Write-Output "Scanning registry for Windows product keys..."
+        Write-Output $lineSeparator
+        Write-Output ""
+        Write-Color "Scanning registry for Windows product keys..." "BgGray"
+        Write-Output $lineSeparator
         $winPaths = @(
             'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion',
             'HKLM\SOFTWARE\Microsoft\Internet Explorer\Registration',
@@ -210,25 +217,32 @@ try {
         if ([Environment]::OSVersion.Version.Build -lt 6001) {
             $winPaths += 'HKLM\SYSTEM\WPA'
         }
-        Invoke-RegScan -QueryPaths $winPaths -BaseKey $baseKey -Tracker $tracker
+        Invoke-RegScan -QueryPaths $winPaths -BaseKey $baseKey -Tracker $tracker -Mode 'Windows'
     }
 
     # Office paths: MSI-based installations only
     if ($Office) {
-        Write-Output "Scanning registry for Office (MSI version) product keys..."
+        if (-not $Windows) { Write-Output $lineSeparator }
+        Write-Output ""
+        Write-Color "Scanning registry for Office (MSI version) product keys..." "BgGray"
+        Write-Output $lineSeparator
         Invoke-RegScan -QueryPaths @(
             'HKLM\SOFTWARE\Microsoft\Office',
             'HKLM\SOFTWARE\WOW6432Node\Microsoft\Office'
-        ) -BaseKey $baseKey -Tracker $tracker
+        ) -BaseKey $baseKey -Tracker $tracker -Mode 'Office'
     }
 
     # Other: full HKLM scan excluding paths already covered above
     if ($Other) {
-        Write-Output "Scanning registry for Microsoft product keys other than Windows/Office..."
+        if (-not ($Windows -or $Office)) { Write-Output $lineSeparator }
+        Write-Output ""
+        Write-Color "Scanning registry for Microsoft product keys other than Windows/Office..." "BgGray"
+        Write-Output $lineSeparator
         Invoke-RegScan -QueryPaths @('HKLM') `
             -ExcludePrefixes $ExcludedPrefixes `
             -BaseKey $baseKey `
-            -Tracker $tracker
+            -Tracker $tracker `
+            -Mode 'Other'
     }
 }
 finally {
@@ -252,21 +266,24 @@ if (-not $tracker.FoundAny) {
 }
 else {
     Write-Color "Scan Summary" "BgGray"
-    Write-Output "________________________________________________________"
+    Write-Output $lineSeparator
     Write-Output ""
     $f = "{0,-18}: {1}"
     Write-Output ($f -f "Total DPIDs", $tracker.Total)
     Write-Output ($f -f "Unique Keys", $tracker.Keys.Count)
     if ($tracker.Keys.Count -gt 0) {
         Write-Output ""
-        $maxEd = ($tracker.Keys.Values | ForEach-Object { ([string]$_.Edition).Length } | Measure-Object -Maximum).Maximum
-        foreach ($k in $tracker.Keys.Keys) {
+        $maxEd = 0
+        foreach ($v in $tracker.Keys.Values) { if (([string]$v.Edition).Length -gt $maxEd) { $maxEd = $v.Edition.Length } }
+        foreach ($k in ($tracker.Keys.Keys | Sort-Object { $tracker.Keys[$_].Mode }, { $_ })) {
             $info = $tracker.Keys[$k]
-            if ($info.Edition -or $info.KeyType) {
-                Write-Color $k "BgGreen" -NoNewline
-                Write-Color (" | {0,-$maxEd} | {1}" -f $info.Edition, $info.KeyType) "FgYellow"
-            }
-            else { Write-Color $k "BgGreen" }
+            $cols = @(
+                if (($Windows -or $Office) -and $info.Mode) { "{0,-7}" -f $info.Mode }
+                if ($info.Edition -or $info.KeyType) { "{0,-$maxEd}" -f $info.Edition }
+                if ($info.KeyType) { $info.KeyType }
+            )
+            Write-Color $k "BgGreen" -NoNewline:($cols.Count -gt 0)
+            if ($cols.Count -gt 0) { Write-Color (" | " + ($cols -join " | ")).TrimEnd() "FgYellow" }
         }
     }
 }
